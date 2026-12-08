@@ -4,8 +4,10 @@
  */
 package org.fife.ui.rsyntaxtextarea;
 
+import java.awt.event.ActionEvent;
 import java.util.ArrayList;
 import java.util.List;
+import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
@@ -402,16 +404,23 @@ class RSyntaxDocumentTest {
 
 
 	@Test
-	void testInsertBreakSpecialHandling() {
+	void testInsertBreakSpecialHandling() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
 
-		String syntaxStyle = SyntaxConstants.SYNTAX_STYLE_C;
-		doc = new RSyntaxDocument(syntaxStyle);
-		Assertions.assertTrue(doc.insertBreakSpecialHandling(null));
+			String syntaxStyle = SyntaxConstants.SYNTAX_STYLE_C;
+			doc = new RSyntaxDocument(syntaxStyle);
+			RSyntaxTextArea textArea = new RSyntaxTextArea(doc);
+			textArea.setText("{");
+			textArea.setCaretPosition(1);
+			ActionEvent event = new ActionEvent(textArea, ActionEvent.ACTION_PERFORMED, "insert-break");
+			Assertions.assertTrue(doc.insertBreakSpecialHandling(event));
+			Assertions.assertTrue(textArea.getText().contains("\n"));
 
-		// Language that does not use curly braces
-		syntaxStyle = SyntaxConstants.SYNTAX_STYLE_XML;
-		doc.setSyntaxStyle(syntaxStyle);
-		Assertions.assertFalse(doc.insertBreakSpecialHandling(null));
+			// Language that does not use curly braces
+			syntaxStyle = SyntaxConstants.SYNTAX_STYLE_XML;
+			doc.setSyntaxStyle(syntaxStyle);
+			Assertions.assertFalse(doc.insertBreakSpecialHandling(event));
+		});
 
 	}
 
