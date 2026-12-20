@@ -9,14 +9,17 @@ import java.awt.Component;
 import java.awt.Container;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JPanel;
+import javax.swing.JViewport;
 import javax.swing.SwingUtilities;
 
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
@@ -57,6 +60,79 @@ class DiffPanelTest {
 
 
 	@Test
+	void buttonsRevealChangesEvenWhenComparisonFinishesBeforeLayout() throws Exception {
+		String prefix = "first\n".repeat(90);
+		String middle = "middle\n".repeat(100);
+		String suffix = "last\n".repeat(80);
+		String before = prefix + "old\n" + middle + suffix + "removed\n";
+		String after = prefix + "new\n" + middle + "inserted\n".repeat(7) + suffix;
+		compare(() -> panel.setLeftAndRight(before, JAVA, "Original", after, JAVA, "Revised"));
+		SwingUtilities.invokeAndWait(() -> {
+			assertEquals(3, panel.getDifferences().size());
+			panel.setSize(800, 360);
+			List<RSyntaxTextArea> areas = new ArrayList<>();
+			layoutAndCollect(panel, areas);
+			JPanel bar = (JPanel)((BorderLayout)panel.getLayout()).getLayoutComponent(BorderLayout.NORTH);
+			JButton previous = (JButton)bar.getComponent(0);
+			JButton next = (JButton)bar.getComponent(1);
+			assertFalse(previous.isEnabled());
+			assertTrue(next.isEnabled());
+			assertVisible(areas, panel.getDifferences().get(0));
+			next.doClick(0);
+			assertVisible(areas, panel.getDifferences().get(1));
+			next.doClick(0);
+			assertVisible(areas, panel.getDifferences().get(2));
+			assertFalse(next.isEnabled());
+			previous.doClick(0);
+			assertVisible(areas, panel.getDifferences().get(1));
+			previous.doClick(0);
+			assertVisible(areas, panel.getDifferences().get(0));
+			assertFalse(previous.isEnabled());
+
+			// A deletion at EOF must still have a clickable marker.
+			Component strip = ((BorderLayout)panel.getLayout()).getLayoutComponent(BorderLayout.LINE_END);
+			JViewport viewport = (JViewport)areas.get(1).getParent();
+			int y = SwingUtilities.convertPoint(viewport, 0, viewport.getHeight() - 2, strip).y;
+			strip.dispatchEvent(new MouseEvent(strip, MouseEvent.MOUSE_PRESSED, 0, 0, 5, y, 1, false));
+			assertFalse(next.isEnabled());
+			assertVisible(areas, panel.getDifferences().get(2));
+		});
+	}
+
+
+	@Test
+	void revealsInlineEditsBeyondRightEdge() throws Exception {
+		String prefix = "longIdentifier".repeat(30);
+		compare(() -> panel.setLeftAndRight(prefix + "A", JAVA, "Original", prefix + "B", JAVA, "Revised"));
+		SwingUtilities.invokeAndWait(() -> {
+			panel.setSize(800, 360);
+			List<RSyntaxTextArea> areas = new ArrayList<>();
+			layoutAndCollect(panel, areas);
+			assertEquals(2, areas.size());
+			for (RSyntaxTextArea area : areas) {
+				JViewport viewport = (JViewport)area.getParent();
+				assertTrue(viewport.getViewPosition().x > 0);
+			}
+		});
+	}
+
+
+	private static void assertVisible(List<RSyntaxTextArea> areas, Difference d) {
+		assertEquals(2, areas.size());
+		for (int i = 0; i < areas.size(); i++) {
+			RSyntaxTextArea area = areas.get(i);
+			JViewport viewport = (JViewport)area.getParent();
+			int start = i == 0 ? d.getLeftStart() : d.getRightStart();
+			int end = i == 0 ? d.getLeftEnd() : d.getRightEnd();
+			int top = viewport.getViewPosition().y;
+			int bottom = top + viewport.getHeight();
+			assertTrue(top <= area.getInsets().top + start * area.getLineHeight(), "Start above viewport");
+			assertTrue(bottom >= area.getInsets().top + end * area.getLineHeight(), "End below viewport");
+		}
+	}
+
+
+	@Test
 	void togglesWhitespaceInBothPanesWithoutRecomparing() throws Exception {
 		compare(() -> panel.setLeftAndRight("a b", JAVA, "Before", "a\tb", JAVA, "After"));
 		SwingUtilities.invokeAndWait(() -> {
@@ -72,10 +148,13 @@ class DiffPanelTest {
 			assertEquals(2, areas.size());
 			assertFalse(toggle.isSelected());
 			areas.forEach(area -> assertFalse(area.isWhitespaceVisible()));
+			areas.forEach(area -> assertFalse(area.getEOLMarkersVisible()));
 			toggle.doClick(0);
 			areas.forEach(area -> assertTrue(area.isWhitespaceVisible()));
+			areas.forEach(area -> assertTrue(area.getEOLMarkersVisible()));
 			toggle.doClick(0);
 			areas.forEach(area -> assertFalse(area.isWhitespaceVisible()));
+			areas.forEach(area -> assertFalse(area.getEOLMarkersVisible()));
 			assertFalse(panel.isComparing());
 			assertSame(changes, panel.getDifferences());
 		});

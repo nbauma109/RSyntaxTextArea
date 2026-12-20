@@ -22,11 +22,15 @@ for an overview of features and a deep-dive into the code!
 
 Use `org.fife.ui.rsyntaxtextarea.diff.DiffPanel` on the Swing event dispatch thread.
 Each read-only pane has its own title, line numbers and syntax style. Green marks additions,
-red marks deletions, amber marks replacements and blue marks the current location.
-Single-line replacements also mark the differing span within each line.
+red marks deletions and blue marks replacements. The center divider connects corresponding
+ranges and tapers to a point where one side has no lines. Single-line replacements also
+mark the differing span within each line.
+
+Use **Previous** and **Next** or click a colored marker in the right gutter to reveal
+a change in both panes. A heavier outline identifies the selected change.
 Scrolling follows corresponding lines without inserting padding into the text.
-Select **Show whitespace** to reveal spaces and tabs in both panes. Markers are hidden
-by default. The toggle leaves comparison results unchanged.
+Select **Show whitespace** to reveal spaces, tabs and end-of-line symbols in both panes.
+These symbols are hidden by default. The toggle leaves comparison results unchanged.
 
 ```java
 DiffPanel panel = new DiffPanel();
