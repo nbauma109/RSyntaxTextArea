@@ -30,9 +30,11 @@ mark the differing span within each line.
 Use **Previous** and **Next** or click a colored marker in the right gutter to reveal
 a change in both panes. A heavier outline identifies the selected change.
 Scrolling follows corresponding lines without inserting padding into the text.
-Each pane has its own **Find** field backed by RSyntaxTextArea's `SearchEngine`.
-Press Ctrl+F (Command+F on macOS) in either editor to search its original text.
-Enter and Shift+Enter move between matches and wrap. Escape clears that pane's search.
+Press Ctrl+F (Command+F on macOS) in either editor to open a Find bar below it.
+Each bar searches its pane's original text with RSyntaxTextArea's `SearchEngine`.
+Enter finds the next match and Shift+Enter finds the previous one. Escape or the
+close button removes the bar and its search highlights. Wrap around and Highlight all
+start on. Regular expression, Match case and Match whole word start off.
 
 **Show whitespace** starts off. Enable it to reveal spaces, tabs and end-of-line symbols in both panes.
 This display setting leaves comparison results unchanged.
@@ -74,6 +76,25 @@ in both inputs. An empty range marks the insertion point on that side. Every gap
 the prefix before the first change and the suffix after the last, must contain the same
 number of corresponding matching lines on each side.
 Providers can also be called directly without Swing.
+
+### Customizing diff icons
+
+The default icons are drawn in Java. To override one, set a Swing `Icon` in
+`UIManager` before creating the panel. To refresh existing controls, call
+`SwingUtilities.updateComponentTreeUI(panel)` on the event dispatch thread.
+
+```java
+UIManager.put("DiffPanel.previousIcon", previousIcon);
+UIManager.put("DiffPanel.regexIcon", regexIcon);
+```
+
+| Controls | UIManager keys |
+|---|---|
+| Previous and next difference | `DiffPanel.previousIcon`, `DiffPanel.nextIcon` |
+| Previous and next match | `DiffPanel.findPreviousIcon`, `DiffPanel.findNextIcon` |
+| Regular expression, case and whole word | `DiffPanel.regexIcon`, `DiffPanel.matchCaseIcon`, `DiffPanel.wholeWordIcon` |
+| Wrap around and highlight all | `DiffPanel.wrapIcon`, `DiffPanel.highlightAllIcon` |
+| Close search | `DiffPanel.closeIcon` |
 
 # Building
 

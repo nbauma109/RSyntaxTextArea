@@ -19,8 +19,11 @@ import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import javax.swing.AbstractButton;
+import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
@@ -30,6 +33,7 @@ import javax.swing.JTextField;
 import javax.swing.JViewport;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 import javax.swing.text.BadLocationException;
 
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
@@ -79,7 +83,14 @@ class DiffPanelTest {
 			List<Difference> changes = panel.getDifferences();
 			RSyntaxTextArea left = areas.get(0);
 			RSyntaxTextArea right = areas.get(1);
+			assertNull(searchBar(left));
+			assertNull(searchBar(right));
+			openSearch(left);
+			assertNull(searchBar(right));
+			openSearch(right);
 			JTextField a = findField(left);
+			openSearch(left);
+			assertSame(a, findField(left));
 			JTextField b = findField(right);
 			a.setText("red apple");
 			a.postActionEvent();
@@ -95,7 +106,7 @@ class DiffPanelTest {
 			a.postActionEvent();
 			assertEquals(0, left.getSelectionStart());
 			press(a, KeyEvent.VK_ESCAPE, 0);
-			assertEquals("", a.getText());
+			assertNull(searchBar(left));
 			assertEquals(0, ((RTextAreaHighlighter)left.getHighlighter()).getMarkAllHighlightCount());
 			assertEquals("BLUE BERRY", b.getText());
 			assertSame(changes, panel.getDifferences());
@@ -130,9 +141,101 @@ class DiffPanelTest {
 	}
 
 
-	private static JTextField findField(RSyntaxTextArea area) {
+	@Test
+	void togglesSearchOptionsAndDisposesTheBar() throws Exception {
+		compare(() -> panel.setLeftAndRight("cat Cat scatter CAT", JAVA, "Original", "cat", JAVA, "Revised"));
+		SwingUtilities.invokeAndWait(() -> {
+			RSyntaxTextArea area = layoutPanel().get(0);
+			openSearch(area);
+			JTextField query = findField(area);
+			RTextAreaHighlighter marks = (RTextAreaHighlighter)area.getHighlighter();
+			query.setText("cat");
+			query.postActionEvent();
+			assertEquals(4, marks.getMarkAllHighlightCount());
+			control(area, "Match whole word").doClick(0);
+			assertEquals(3, marks.getMarkAllHighlightCount());
+			control(area, "Match case").doClick(0);
+			assertEquals(1, marks.getMarkAllHighlightCount());
+			control(area, "Regular expression").doClick(0);
+			query.setText("[");
+			query.postActionEvent();
+			assertEquals(0, marks.getMarkAllHighlightCount());
+			query.setText("C[Aa][Tt]");
+			query.postActionEvent();
+			assertEquals("Cat", area.getSelectedText());
+			assertEquals(2, marks.getMarkAllHighlightCount());
+			control(area, "Highlight all").doClick(0);
+			assertEquals(0, marks.getMarkAllHighlightCount());
+			control(area, "Wrap around").doClick(0);
+			control(area, "Next match").doClick(0);
+			assertEquals("CAT", area.getSelectedText());
+			query.postActionEvent();
+			assertEquals("CAT", area.getSelectedText());
+			control(area, "Wrap around").doClick(0);
+			query.postActionEvent();
+			assertEquals("Cat", area.getSelectedText());
+			control(area, "Previous match").doClick(0);
+			assertEquals("CAT", area.getSelectedText());
+			control(area, "Close search").doClick(0);
+			assertNull(searchBar(area));
+			openSearch(area);
+			assertNotSame(query, findField(area));
+		});
+	}
+
+
+	@Test
+	void reloadsUiManagerIconsForNavigationAndSearch() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+			RSyntaxTextArea area = layoutPanel().get(0);
+			openSearch(area);
+			JPanel nav = (JPanel)((BorderLayout)panel.getLayout()).getLayoutComponent(BorderLayout.NORTH);
+			Map<String, AbstractButton> buttons = Map.of(
+				"previous", (JButton)nav.getComponent(0), "next", (JButton)nav.getComponent(1),
+				"findPrevious", control(area, "Previous match"), "findNext", control(area, "Next match"),
+				"regex", control(area, "Regular expression"), "matchCase", control(area, "Match case"),
+				"wholeWord", control(area, "Match whole word"), "wrap", control(area, "Wrap around"),
+				"highlightAll", control(area, "Highlight all"), "close", control(area, "Close search"));
+			ImageIcon custom = new ImageIcon(new BufferedImage(12, 12, BufferedImage.TYPE_INT_ARGB));
+			buttons.forEach((name, button) -> {
+				String key = "DiffPanel." + name + "Icon";
+				assertNotNull(button.getIcon());
+				Object old = UIManager.put(key, custom);
+				try {
+					button.updateUI();
+					assertSame(custom, button.getIcon(), key);
+				} finally {
+					UIManager.put(key, old);
+					button.updateUI();
+				}
+				assertNotSame(custom, button.getIcon());
+			});
+		});
+	}
+
+
+	private static AbstractButton control(RSyntaxTextArea area, String description) {
+		JPanel bar = searchBar(area);
+		JPanel actions = (JPanel)((BorderLayout)bar.getLayout()).getLayoutComponent(BorderLayout.LINE_END);
+		return Arrays.stream(actions.getComponents()).filter(AbstractButton.class::isInstance)
+			.map(AbstractButton.class::cast).filter(b -> description.equals(b.getToolTipText()))
+			.findFirst().orElseThrow();
+	}
+
+
+	private static void openSearch(RSyntaxTextArea area) {
+		press(area, KeyEvent.VK_F, RSyntaxTextArea.isOSX() ? InputEvent.META_DOWN_MASK : InputEvent.CTRL_DOWN_MASK);
+	}
+
+
+	private static JPanel searchBar(RSyntaxTextArea area) {
 		JPanel side = (JPanel)SwingUtilities.getAncestorOfClass(JPanel.class, area);
-		JPanel bar = (JPanel)((BorderLayout)side.getLayout()).getLayoutComponent(BorderLayout.SOUTH);
+		return (JPanel)((BorderLayout)side.getLayout()).getLayoutComponent(BorderLayout.SOUTH);
+	}
+
+
+	private static JTextField findField(RSyntaxTextArea area) {
+		JPanel bar = searchBar(area);
 		return (JTextField)((BorderLayout)bar.getLayout()).getLayoutComponent(BorderLayout.CENTER);
 	}
 

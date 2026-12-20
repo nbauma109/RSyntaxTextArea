@@ -22,7 +22,6 @@ import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Predicate;
-import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
@@ -56,10 +55,8 @@ public class DiffPanel extends JPanel {
 	private final Side right = new Side();
 	private final Comparison split = new Comparison();
 	private final Overview overview = new Overview();
-	private final JButton previous = new JButton("Previous",
-		new ImageIcon(DiffPanel.class.getResource("prev_nav.png")));
-	private final JButton next = new JButton("Next",
-		new ImageIcon(DiffPanel.class.getResource("next_nav.png")));
+	private final JButton previous = DiffIcon.PREVIOUS.button("Previous");
+	private final JButton next = DiffIcon.NEXT.button("Next");
 	private final JCheckBox ignoreWhitespace = new JCheckBox("Ignore whitespace", true);
 	private final JLabel status = new JLabel("Select two texts");
 	private DiffAlgorithm algorithm = DEFAULT_ALGORITHM;
@@ -622,7 +619,7 @@ public class DiffPanel extends JPanel {
 
 		private final JLabel heading = new JLabel("", JLabel.CENTER);
 		private final RSyntaxTextArea area = new RSyntaxTextArea();
-		private final DiffSearchBar search = new DiffSearchBar(area);
+		private DiffSearchBar search;
 		private final List<Object> inlineHighlights = new ArrayList<>();
 		private final RTextScrollPane scroll = new RTextScrollPane(area) {
 			@Override
@@ -672,14 +669,37 @@ public class DiffPanel extends JPanel {
 			});
 			add(heading, BorderLayout.NORTH);
 			add(scroll);
-			add(search, BorderLayout.SOUTH);
+			DiffSearchBar.installShortcut(area, this::openSearch);
+		}
+
+
+		private void openSearch() {
+			if (search == null) {
+				search = new DiffSearchBar(area, this::closeSearch);
+				add(search, BorderLayout.SOUTH);
+				revalidate();
+				repaint();
+			}
+			search.focusQuery();
+		}
+
+
+		private void closeSearch() {
+			area.clearMarkAllHighlights();
+			remove(search);
+			search = null;
+			revalidate();
+			repaint();
+			area.requestFocusInWindow();
 		}
 
 
 		void setContent(String text, String style, String title) {
 			String normalized = text.replace("\r\n", "\n").replace('\r', '\n');
 			lines = null;
-			search.clear();
+			if (search != null) {
+				search.clear();
+			}
 			heading.setText(title);
 			area.setSyntaxEditingStyle(style);
 			area.setText(normalized);
