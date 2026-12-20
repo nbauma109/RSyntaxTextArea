@@ -584,8 +584,13 @@ public final class SearchEngine {
 				if (next == 'Q') {
 					inQuote = true;
 				}
-				else if (charClassDepth > 0) {
-					charClassStart = false;
+				else {
+					if (next == 'c') {
+						i++;
+					}
+					if (charClassDepth > 0) {
+						charClassStart = false;
+					}
 				}
 				i++;
 				continue;

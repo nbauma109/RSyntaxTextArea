@@ -250,6 +250,19 @@ class SearchEngineTest {
 		textArea.setCaretPosition(0);
 		context.setSearchFor("(?x)a # comment\rcat");
 		assertTrue(findImpl(context));
+		// \cX is a three-character control-character escape.
+		textArea.setText(String.valueOf((char)0x1c));
+		textArea.setCaretPosition(0);
+		context.setSearchFor("\\c\\");
+		assertFalse(findImpl(context));
+		textArea.setText("i");
+		textArea.setCaretPosition(0);
+		context.setSearchFor("\\c)");
+		assertTrue(findImpl(context));
+		textArea.setText(String.valueOf((char)0x01) + "cat" + zwnj);
+		textArea.setCaretPosition(0);
+		context.setSearchFor("[\\cA](?U)cat");
+		assertFalse(findImpl(context));
 	}
 
 
