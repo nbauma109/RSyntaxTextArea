@@ -9,6 +9,7 @@ import java.awt.Component;
 import java.awt.Container;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Point;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
@@ -18,9 +19,11 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JViewport;
 import javax.swing.SwingUtilities;
+import javax.swing.text.BadLocationException;
 
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
@@ -56,6 +59,104 @@ class DiffPanelTest {
 			assertTrue(panel.isComparing());
 		});
 		assertTrue(ready.await(10, TimeUnit.SECONDS));
+	}
+
+
+	@Test
+	void treatsTitlesAsPlainText() throws Exception {
+		String title = "<html><b>original</b></html>";
+		compare(() -> panel.setLeftAndRight("a", JAVA, title, "b", JAVA, title));
+		SwingUtilities.invokeAndWait(() -> {
+			List<RSyntaxTextArea> areas = layoutPanel();
+			for (RSyntaxTextArea area : areas) {
+				JPanel side = (JPanel)SwingUtilities.getAncestorOfClass(JPanel.class, area);
+				JLabel label = (JLabel)((BorderLayout)side.getLayout()).getLayoutComponent(BorderLayout.NORTH);
+				assertEquals(title, label.getText());
+				assertNull(label.getClientProperty("html"));
+			}
+		});
+	}
+
+
+	@Test
+	void resynchronizesAfterScrollingDuringAnEmptyComparison() throws Exception {
+		String lines = "unchanged\n".repeat(300);
+		compare(() -> panel.setLeftAndRight(lines, JAVA, "Before", lines, JAVA, "After"));
+		compare(() -> {
+			List<RSyntaxTextArea> areas = layoutPanel();
+			panel.setDiffAlgorithm(new MyersDiffAlgorithm());
+			JViewport viewport = (JViewport)areas.get(1).getParent();
+			viewport.setViewPosition(new Point(0, 900));
+			assertEquals(0, ((JViewport)areas.get(0).getParent()).getViewPosition().y);
+		});
+		SwingUtilities.invokeAndWait(() -> {
+			assertNull(panel.getFailure());
+			for (RSyntaxTextArea area : layoutPanel()) {
+				assertEquals(900, ((JViewport)area.getParent()).getViewPosition().y);
+			}
+		});
+	}
+
+
+	@Test
+	void cyclesThroughCoincidentDeletionMarkers() throws Exception {
+		compare(() -> {
+			panel.setDiffAlgorithm((a, b) -> List.of(new Difference(0, 1, 0, 0), new Difference(1, 2, 0, 0)));
+			panel.setLeftAndRight("a\nb\nc", JAVA, "Before", "c", JAVA, "After");
+		});
+		SwingUtilities.invokeAndWait(() -> {
+			JViewport viewport = (JViewport)layoutPanel().get(1).getParent();
+			BorderLayout layout = (BorderLayout)panel.getLayout();
+			Component strip = layout.getLayoutComponent(BorderLayout.LINE_END);
+			JPanel bar = (JPanel)layout.getLayoutComponent(BorderLayout.NORTH);
+			JButton next = (JButton)bar.getComponent(1);
+			int y = SwingUtilities.convertPoint(viewport, 0, 1, strip).y;
+			assertTrue(next.isEnabled());
+			for (boolean enabled : List.of(false, true)) {
+				strip.dispatchEvent(new MouseEvent(strip, MouseEvent.MOUSE_PRESSED, 0, 0, 5, y, 1, false));
+				assertEquals(enabled, next.isEnabled());
+			}
+		});
+	}
+
+
+	@Test
+	void limitsInlineHighlightsToTheViewportAndItsBuffer() throws Exception {
+		compare(() -> panel.setLeftAndRight("old\nsame\n".repeat(2000), JAVA, "Before",
+			"new\nsame\n".repeat(2000), JAVA, "After"));
+		SwingUtilities.invokeAndWait(() -> {
+			assertEquals(2000, panel.getDifferences().size());
+			List<RSyntaxTextArea> areas = layoutPanel();
+			panel.selectDifference(1999);
+			for (RSyntaxTextArea area : areas) {
+				var highlights = area.getHighlighter().getHighlights();
+				assertTrue(highlights.length < 100);
+				assertTrue(Arrays.stream(highlights).anyMatch(h -> h.getStartOffset() == 1999 * 9));
+			}
+		});
+	}
+
+
+	private List<RSyntaxTextArea> layoutPanel() {
+		panel.setSize(800, 360);
+		List<RSyntaxTextArea> areas = new ArrayList<>();
+		layoutAndCollect(panel, areas);
+		assertEquals(2, areas.size());
+		return areas;
+	}
+
+
+	@Test
+	void alignsMultilineEmptyElementsAndTheirParents() {
+		List<String> before = List.of("<root>", "<item", "  id='a'/>", "</root>");
+		List<String> after = List.of("<root>", "<item", "  id='b'/>", "<item", "  id='a'/>", "</root>");
+		checkXmlEdit(before, after, 1, 1, 3);
+		checkXmlEdit(after, before, 1, 3, 1);
+		before = List.of("<root>", "<item>", "<child/>", "a", "</item>", "</root>");
+		after = List.of("<root>", "<item>", "<child/>", "b", "</item>",
+			"<item>", "<child/>", "a", "</item>", "</root>");
+		checkXmlEdit(before, after, 1, 1, 5);
+		checkXmlEdit(after, before, 1, 5, 1);
 	}
 
 
@@ -111,7 +212,14 @@ class DiffPanelTest {
 			assertEquals(2, areas.size());
 			for (RSyntaxTextArea area : areas) {
 				JViewport viewport = (JViewport)area.getParent();
-				assertTrue(viewport.getViewPosition().x > 0);
+				try {
+					double start = area.modelToView2D(prefix.length()).getX();
+					double end = area.modelToView2D(prefix.length() + 1).getX();
+					assertTrue(start >= viewport.getViewRect().getMinX());
+					assertTrue(end <= viewport.getViewRect().getMaxX());
+				} catch (BadLocationException e) {
+					fail(e);
+				}
 			}
 		});
 	}

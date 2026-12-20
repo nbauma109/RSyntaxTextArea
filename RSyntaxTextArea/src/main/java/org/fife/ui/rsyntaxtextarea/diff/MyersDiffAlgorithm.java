@@ -10,6 +10,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
+import java.util.stream.IntStream;
 
 
 /**
@@ -32,15 +33,10 @@ public final class MyersDiffAlgorithm implements DiffAlgorithm {
 			checkCancelled();
 			possible.add(line);
 		}
-		int[] matches = new int[lines.size()];
-		int count = 0;
-		for (int i = 0; i < lines.size(); i++) {
+		return IntStream.range(0, lines.size()).filter(i -> {
 			checkCancelled();
-			if (possible.contains(lines.get(i))) {
-				matches[count++] = i;
-			}
-		}
-		return count == matches.length ? matches : Arrays.copyOf(matches, count);
+			return possible.contains(lines.get(i));
+		}).toArray();
 	}
 
 

@@ -109,7 +109,10 @@ final class XmlDiffAlignment {
 				String delimiter = t.getLexeme();
 				Token name = t.getNextToken();
 				if ("/>".equals(delimiter) && !stack.isEmpty()) {
-					stack.pop();
+					Opening open = stack.pop();
+					if (open.line >= 0 && open.line < i && line.substring(t.getEndOffset()).isBlank()) {
+						ends[open.line] = i + 1;
+					}
 				}
 				else if (name != null && name.getType() == Token.MARKUP_TAG_NAME) {
 					if ("<".equals(delimiter)) {

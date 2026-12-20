@@ -19,6 +19,7 @@ import java.awt.geom.Path2D;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ExecutionException;
+import java.util.function.Predicate;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
@@ -60,6 +61,7 @@ public class DiffPanel extends JPanel {
 	private List<Difference> differences = List.of();
 	private int current = -1;
 	private boolean syncing;
+	private Side lastScrolled = left;
 	private Throwable failure;
 
 
@@ -215,6 +217,8 @@ public class DiffPanel extends JPanel {
 		current = -1;
 		previous.setEnabled(false);
 		next.setEnabled(false);
+		left.pendingStart = -1;
+		right.pendingStart = -1;
 		left.clearHighlights();
 		right.clearHighlights();
 		split.repaint();
@@ -257,6 +261,9 @@ public class DiffPanel extends JPanel {
 					status.setText("Comparison failed");
 				}
 				worker = null;
+				if (differences.isEmpty()) {
+					sync(lastScrolled, lastScrolled == left ? right : left);
+				}
 				DiffPanel.this.firePropertyChange("comparing", true, false);
 			}
 		};
@@ -284,14 +291,8 @@ public class DiffPanel extends JPanel {
 
 	private void display(List<Difference> result) {
 		differences = result;
-		for (Difference d : result) {
-			Color background = tint(colorFor(d), 45);
-			left.highlight(d.getLeftStart(), d.getLeftEnd(), background);
-			right.highlight(d.getRightStart(), d.getRightEnd(), background);
-			if (isSingleLineReplacement(d)) {
-				highlightReplacement(d.getLeftStart(), d.getRightStart());
-			}
-		}
+		left.updateHighlights();
+		right.updateHighlights();
 		if (result.isEmpty()) {
 			status.setText("No differences");
 		}
@@ -316,7 +317,7 @@ public class DiffPanel extends JPanel {
 
 
 	// Emphasize the differing span without splitting a surrogate pair.
-	private void highlightReplacement(int x, int y) {
+	private void highlightReplacement(Side side, int x, int y) {
 		String a = left.lines.get(x);
 		String b = right.lines.get(y);
 		int start = commonPrefix(a, b);
@@ -327,13 +328,21 @@ public class DiffPanel extends JPanel {
 			endA -= length;
 			endB -= length;
 		}
-		left.emphasize(x, start, endA, tint(DELETED, 85));
-		right.emphasize(y, start, endB, tint(INSERTED, 85));
+		if (side == left) {
+			left.emphasize(x, start, endA, tint(DELETED, 85));
+		}
+		else {
+			right.emphasize(y, start, endB, tint(INSERTED, 85));
+		}
 	}
 
 
 	private void sync(Side source, Side target) {
-		if (syncing || isComparing()) {
+		if (syncing) {
+			return;
+		}
+		lastScrolled = source;
+		if (isComparing()) {
 			return;
 		}
 		syncing = true;
@@ -349,21 +358,39 @@ public class DiffPanel extends JPanel {
 
 	// Interpolate inside replacements and preserve the offset in unchanged runs.
 	double mapLine(double line, boolean fromLeft) {
-		int delta = 0;
-		for (Difference d : differences) {
-			int start = fromLeft ? d.getLeftStart() : d.getRightStart();
-			int end = fromLeft ? d.getLeftEnd() : d.getRightEnd();
-			if (line < start) {
-				break;
-			}
-			int otherStart = fromLeft ? d.getRightStart() : d.getLeftStart();
-			int otherEnd = fromLeft ? d.getRightEnd() : d.getLeftEnd();
-			if (line < end) {
-				return otherStart + (line - start) * (otherEnd - otherStart) / (end - start);
-			}
-			delta = otherEnd - end;
+		if (differences.isEmpty()) {
+			return line;
 		}
-		return line + delta;
+		int index = firstMatching(d -> (fromLeft ? d.getLeftEnd() : d.getRightEnd()) > line);
+		if (index == differences.size()) {
+			return line + (fromLeft ? 1 : -1) * (right.lines.size() - left.lines.size());
+		}
+		Difference d = differences.get(index);
+		int start = fromLeft ? d.getLeftStart() : d.getRightStart();
+		int otherStart = fromLeft ? d.getRightStart() : d.getLeftStart();
+		if (line < start) {
+			return line + otherStart - start;
+		}
+		int end = fromLeft ? d.getLeftEnd() : d.getRightEnd();
+		int otherEnd = fromLeft ? d.getRightEnd() : d.getLeftEnd();
+		return otherStart + (line - start) * (otherEnd - otherStart) / (end - start);
+	}
+
+
+	// Both sets of coordinates are monotonic, including empty ranges.
+	private int firstMatching(Predicate<Difference> condition) {
+		int low = 0;
+		int high = differences.size();
+		while (low < high) {
+			int mid = (low + high) >>> 1;
+			if (condition.test(differences.get(mid))) {
+				high = mid;
+			}
+			else {
+				low = mid + 1;
+			}
+		}
+		return low;
 	}
 
 
@@ -407,18 +434,21 @@ public class DiffPanel extends JPanel {
 				int width = right.getX() - x;
 				int top = Math.max(a.y, b.y);
 				int bottom = Math.min(a.y + a.height, b.y + b.height);
-				g.clipRect(a.x, top, b.x + b.width - a.x, bottom - top);
+				int edge = a.x + a.width;
+				g.clipRect(edge, top, b.x - edge, bottom - top);
 				g.setColor(getBackground());
 				g.fillRect(x, top, width, bottom - top);
 				g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-				for (int i = 0; i < differences.size(); i++) {
+				int first = firstMatching(d -> a.y + left.y(d.getLeftEnd()) >= top ||
+					b.y + right.y(d.getRightEnd()) >= top);
+				for (int i = first; i < differences.size(); i++) {
 					Difference d = differences.get(i);
 					int y1 = a.y + left.y(d.getLeftStart());
 					int y2 = a.y + left.y(d.getLeftEnd());
 					int y3 = b.y + right.y(d.getRightStart());
 					int y4 = b.y + right.y(d.getRightEnd());
-					if (Math.max(y2, y4) < top || Math.min(y1, y3) > bottom) {
-						continue;
+					if (Math.min(y1, y3) > bottom) {
+						break;
 					}
 					Color color = colorFor(d);
 					Path2D band = new Path2D.Float();
@@ -432,10 +462,10 @@ public class DiffPanel extends JPanel {
 					g.setColor(i == current ? color.darker() : color);
 					g.setStroke(new BasicStroke(i == current ? 2 : 1));
 					g.draw(band);
-					g.drawLine(a.x, y1, x, y1);
-					g.drawLine(a.x, y2, x, y2);
-					g.drawLine(x + width, y3, b.x + b.width, y3);
-					g.drawLine(x + width, y4, b.x + b.width, y4);
+					g.drawLine(edge, y1, x, y1);
+					g.drawLine(edge, y2, x, y2);
+					g.drawLine(x + width, y3, b.x, y3);
+					g.drawLine(x + width, y4, b.x, y4);
 				}
 			} finally {
 				g.dispose();
@@ -454,11 +484,14 @@ public class DiffPanel extends JPanel {
 				@Override
 				public void mousePressed(MouseEvent e) {
 					Rectangle bounds = right.boundsIn(Overview.this);
-					for (int i = 0; i < differences.size(); i++) {
-						if (marker(bounds, differences.get(i)).contains(e.getPoint())) {
-							selectDifference(i);
-							return;
-						}
+					int first = firstMatching(d -> marker(bounds, d).getMaxY() > e.getY());
+					int next = Math.max(first, current + 1);
+					if (next < differences.size() && marker(bounds, differences.get(next)).contains(e.getPoint())) {
+						selectDifference(next);
+					}
+					else if (first < differences.size() &&
+							marker(bounds, differences.get(first)).contains(e.getPoint())) {
+						selectDifference(first);
 					}
 				}
 			});
@@ -467,19 +500,32 @@ public class DiffPanel extends JPanel {
 
 		private Rectangle marker(Rectangle bounds, Difference d) {
 			double scale = bounds.height / (double)right.area.getLineCount();
-			int height = Math.max(4, (int)Math.round((d.getRightEnd() - d.getRightStart()) * scale));
-			int y = Math.min(bounds.height - height, (int)(d.getRightStart() * scale));
-			return new Rectangle(1, bounds.y + y, getWidth() - 2, height);
+			int y = Math.min(bounds.height - 4, (int)(d.getRightStart() * scale));
+			int end = Math.max(y + 4, (int)(d.getRightEnd() * scale));
+			return new Rectangle(1, bounds.y + y, getWidth() - 2, end - y);
 		}
 
 
 		@Override
 		protected void paintComponent(Graphics g) {
 			Rectangle bounds = right.boundsIn(this);
-			for (Difference d : differences) {
-				Rectangle r = marker(bounds, d);
-				g.setColor(colorFor(d));
-				g.fillRect(r.x, r.y, r.width, r.height);
+			Rectangle clip = g.getClipBounds();
+			int i = firstMatching(d -> marker(bounds, d).getMaxY() > clip.y);
+			while (i < differences.size()) {
+				Rectangle r = marker(bounds, differences.get(i));
+				if (r.y >= clip.getMaxY()) {
+					break;
+				}
+				// Changes starting on the same pixel overpaint each other. Only
+				// the last can be seen, but the mouse still cycles through all.
+				int next = i + 1;
+				if (next < differences.size() && marker(bounds, differences.get(next)).y == r.y) {
+					next = firstMatching(d -> marker(bounds, d).y > r.y);
+				}
+				Difference visible = differences.get(next - 1);
+				g.setColor(colorFor(visible));
+				g.fillRect(r.x, r.y, r.width, marker(bounds, visible).height);
+				i = next;
 			}
 			if (current >= 0) {
 				Rectangle r = marker(bounds, differences.get(current));
@@ -525,15 +571,21 @@ public class DiffPanel extends JPanel {
 		private int pendingStart = -1;
 		private int pendingEnd;
 		private int pendingColumn;
+		private int paintedStart;
+		private int paintedEnd;
 
 
 		Side() {
 			super(new BorderLayout());
 			area.setEditable(false);
 			area.setHighlightCurrentLine(false);
+			heading.putClientProperty("html.disable", Boolean.TRUE);
 			heading.setLabelFor(area);
 			scroll.getViewport().setScrollMode(JViewport.SIMPLE_SCROLL_MODE);
-			scroll.getViewport().addChangeListener(e -> split.repaint());
+			scroll.getViewport().addChangeListener(e -> {
+				updateHighlights();
+				split.repaint();
+			});
 			add(heading, BorderLayout.NORTH);
 			add(scroll);
 		}
@@ -541,12 +593,46 @@ public class DiffPanel extends JPanel {
 
 		void setContent(String text, String style, String title) {
 			String normalized = text.replace("\r\n", "\n").replace('\r', '\n');
-			lines = normalized.isEmpty() ? List.of() : List.of(normalized.split("\n", -1));
+			lines = null;
 			heading.setText(title);
 			area.setSyntaxEditingStyle(style);
 			area.setText(normalized);
 			area.discardAllEdits();
 			area.setCaretPosition(0);
+			lines = normalized.isEmpty() ? List.of() : List.of(normalized.split("\n", -1));
+		}
+
+
+		// Keep just the visible rows plus a screen of slack in each direction.
+		private void updateHighlights() {
+			if (lines == null || differences.isEmpty()) {
+				return;
+			}
+			Rectangle view = scroll.getViewport().getViewRect();
+			int height = area.getLineHeight();
+			int first = Math.max(0, (view.y - area.getInsets().top) / height);
+			int rows = view.height / height + 2;
+			int last = Math.min(lines.size(), first + rows);
+			if (view.height <= 0 || (first >= paintedStart && last <= paintedEnd)) {
+				return;
+			}
+			clearHighlights();
+			paintedStart = Math.max(0, first - rows);
+			paintedEnd = Math.min(lines.size(), last + rows);
+			boolean original = this == left;
+			int index = firstMatching(d -> (original ? d.getLeftEnd() : d.getRightEnd()) > paintedStart);
+			for (; index < differences.size(); index++) {
+				Difference d = differences.get(index);
+				int start = original ? d.getLeftStart() : d.getRightStart();
+				int end = original ? d.getLeftEnd() : d.getRightEnd();
+				if (start >= paintedEnd) {
+					break;
+				}
+				highlight(Math.max(start, paintedStart), Math.min(end, paintedEnd), tint(colorFor(d), 45));
+				if (isSingleLineReplacement(d)) {
+					highlightReplacement(this, d.getLeftStart(), d.getRightStart());
+				}
+			}
 		}
 
 
@@ -577,7 +663,7 @@ public class DiffPanel extends JPanel {
 		void clearHighlights() {
 			area.getHighlighter().removeAllHighlights();
 			area.removeAllLineHighlights();
-			pendingStart = -1;
+			paintedEnd = 0;
 		}
 
 
@@ -621,7 +707,7 @@ public class DiffPanel extends JPanel {
 				try {
 					int offset = area.getLineStartOffset(start) + column;
 					var location = area.modelToView2D(offset);
-					if (location != null && location.getX() >= viewport.getWidth()) {
+					if (location != null && location.getX() + area.getLineHeight() >= viewport.getWidth()) {
 						horizontal = (int)location.getX() - viewport.getWidth() / 3;
 					}
 				} catch (BadLocationException e) {
