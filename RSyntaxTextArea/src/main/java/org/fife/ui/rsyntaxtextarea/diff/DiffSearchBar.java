@@ -7,20 +7,14 @@ package org.fife.ui.rsyntaxtextarea.diff;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.Insets;
-import java.awt.event.ActionEvent;
-import java.awt.event.InputEvent;
-import java.awt.event.KeyEvent;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
-import javax.swing.AbstractAction;
 import javax.swing.AbstractButton;
 import javax.swing.JButton;
-import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 import javax.swing.JToggleButton;
-import javax.swing.KeyStroke;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
@@ -65,10 +59,10 @@ final class DiffSearchBar extends JPanel {
 		add(actions, BorderLayout.LINE_END);
 
 		query.addActionListener(e -> find(true));
-		bind(query, KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, InputEvent.SHIFT_DOWN_MASK), () -> find(false));
-		bind(query, KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), close);
-		getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "close");
-		getActionMap().put("close", query.getActionMap().get(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0)));
+		DiffKeyBinding.FIND_NEXT.bind(query, () -> find(true));
+		DiffKeyBinding.FIND_PREVIOUS.bind(query, () -> find(false));
+		DiffKeyBinding.CLOSE_SEARCH.bind(query, close);
+		DiffKeyBinding.CLOSE_SEARCH.bind(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, close);
 		query.getDocument().addDocumentListener(new DocumentListener() {
 			@Override
 			public void insertUpdate(DocumentEvent e) {
@@ -88,9 +82,20 @@ final class DiffSearchBar extends JPanel {
 	}
 
 
+	@Override
+	public void updateUI() {
+		super.updateUI();
+		if (query != null) {
+			DiffKeyBinding.FIND_NEXT.refresh(query, WHEN_FOCUSED);
+			DiffKeyBinding.FIND_PREVIOUS.refresh(query, WHEN_FOCUSED);
+			DiffKeyBinding.CLOSE_SEARCH.refresh(query, WHEN_FOCUSED);
+			DiffKeyBinding.CLOSE_SEARCH.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
+		}
+	}
+
+
 	static void installShortcut(RSyntaxTextArea area, Runnable open) {
-		int menu = RSyntaxTextArea.isOSX() ? InputEvent.META_DOWN_MASK : InputEvent.CTRL_DOWN_MASK;
-		bind(area, KeyStroke.getKeyStroke(KeyEvent.VK_F, menu), open);
+		DiffKeyBinding.FIND.bind(area, open);
 	}
 
 
@@ -101,17 +106,6 @@ final class DiffSearchBar extends JPanel {
 		}
 		query.requestFocusInWindow();
 		query.selectAll();
-	}
-
-
-	private static void bind(JComponent component, KeyStroke key, Runnable action) {
-		component.getInputMap().put(key, key);
-		component.getActionMap().put(key, new AbstractAction() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				action.run();
-			}
-		});
 	}
 
 

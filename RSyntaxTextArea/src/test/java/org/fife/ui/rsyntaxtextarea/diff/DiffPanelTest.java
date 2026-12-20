@@ -18,6 +18,7 @@ import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -246,6 +247,87 @@ class DiffPanelTest {
 				assertNotSame(custom, button.getIcon());
 			});
 		});
+	}
+
+
+	@Test
+	void supportsUIManagerKeyBindings() throws Exception {
+		compare(() -> panel.setLeftAndRight("alpha\nkeep\nbeta\n", JAVA, "a", "ALPHA\nkeep\ngamma\n", JAVA, "b"));
+		String[] keys = {
+			"DiffPanel.findKeyStroke",
+			"DiffPanel.findNextKeyStroke",
+			"DiffPanel.findPreviousKeyStroke",
+			"DiffPanel.closeSearchKeyStroke",
+			"DiffPanel.previousDifferenceKeyStroke",
+			"DiffPanel.nextDifferenceKeyStroke"
+		};
+		Map<String, Object> saved = new HashMap<>();
+		for (String key : keys) {
+			saved.put(key, UIManager.get(key));
+		}
+		try {
+			KeyStroke customFind = KeyStroke.getKeyStroke(KeyEvent.VK_K, InputEvent.CTRL_DOWN_MASK);
+			KeyStroke customNextDiff = KeyStroke.getKeyStroke(KeyEvent.VK_F7, 0);
+			KeyStroke customPrevDiff = KeyStroke.getKeyStroke("shift F7");
+			UIManager.put("DiffPanel.findKeyStroke", customFind);
+			UIManager.put("DiffPanel.findNextKeyStroke", "F3");
+			UIManager.put("DiffPanel.findPreviousKeyStroke", "shift F3");
+			UIManager.put("DiffPanel.closeSearchKeyStroke", "not a keystroke");
+			UIManager.put("DiffPanel.nextDifferenceKeyStroke", customNextDiff);
+			UIManager.put("DiffPanel.previousDifferenceKeyStroke", "shift F7");
+
+			SwingUtilities.invokeAndWait(() -> {
+				SwingUtilities.updateComponentTreeUI(panel);
+				List<RSyntaxTextArea> areas = layoutPanel();
+				RSyntaxTextArea area = areas.get(0);
+
+				KeyStroke defaultFind = KeyStroke.getKeyStroke(KeyEvent.VK_F,
+					RSyntaxTextArea.isOSX() ? InputEvent.META_DOWN_MASK : InputEvent.CTRL_DOWN_MASK);
+				assertNull(area.getInputMap().get(defaultFind));
+				Object findAction = area.getInputMap().get(customFind);
+				assertEquals("diffPanel.find", findAction);
+				area.getActionMap().get(findAction).actionPerformed(new ActionEvent(area, 0, ""));
+
+				JPanel bar = searchBar(area);
+				assertNotNull(bar);
+				JTextField query = findField(area);
+				assertEquals("diffPanel.findNext", query.getInputMap().get(KeyStroke.getKeyStroke("F3")));
+				assertEquals("diffPanel.findPrevious", query.getInputMap().get(KeyStroke.getKeyStroke("shift F3")));
+				// Invalid string falls back to Escape.
+				assertEquals("diffPanel.closeSearch",
+					query.getInputMap().get(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0)));
+				assertEquals("diffPanel.closeSearch",
+					bar.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
+						.get(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0)));
+
+				query.setText("a");
+				query.getActionMap().get("diffPanel.findNext").actionPerformed(new ActionEvent(query, 0, ""));
+				assertEquals("a", area.getSelectedText());
+				query.getActionMap().get("diffPanel.findPrevious").actionPerformed(new ActionEvent(query, 0, ""));
+				assertEquals("a", area.getSelectedText());
+				query.getActionMap().get("diffPanel.closeSearch").actionPerformed(new ActionEvent(query, 0, ""));
+				assertNull(searchBar(area));
+
+				JPanel nav = (JPanel)((BorderLayout)panel.getLayout()).getLayoutComponent(BorderLayout.NORTH);
+				JLabel status = (JLabel)nav.getComponent(2);
+				assertEquals("1 / 2", status.getText());
+				Object prevDiff = panel.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).get(customPrevDiff);
+				assertEquals("diffPanel.previousDifference", prevDiff);
+				panel.getActionMap().get(prevDiff).actionPerformed(new ActionEvent(panel, 0, ""));
+				assertEquals("1 / 2", status.getText());
+				Object nextDiff = panel.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).get(customNextDiff);
+				assertEquals("diffPanel.nextDifference", nextDiff);
+				panel.getActionMap().get(nextDiff).actionPerformed(new ActionEvent(panel, 0, ""));
+				assertEquals("2 / 2", status.getText());
+				panel.getActionMap().get(nextDiff).actionPerformed(new ActionEvent(panel, 0, ""));
+				assertEquals("2 / 2", status.getText());
+				panel.getActionMap().get(prevDiff).actionPerformed(new ActionEvent(panel, 0, ""));
+				assertEquals("1 / 2", status.getText());
+			});
+		} finally {
+			saved.forEach(UIManager::put);
+			SwingUtilities.invokeAndWait(() -> SwingUtilities.updateComponentTreeUI(panel));
+		}
 	}
 
 

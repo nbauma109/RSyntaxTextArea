@@ -96,6 +96,28 @@ public class DiffPanel extends JPanel {
 		add(overview, BorderLayout.LINE_END);
 		left.scroll.getVerticalScrollBar().addAdjustmentListener(e -> sync(left, right));
 		right.scroll.getVerticalScrollBar().addAdjustmentListener(e -> sync(right, left));
+		DiffKeyBinding.PREVIOUS_DIFFERENCE.bind(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, () -> {
+			if (current > 0) {
+				selectDifference(current - 1);
+			}
+		});
+		DiffKeyBinding.NEXT_DIFFERENCE.bind(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, () -> {
+			if (current + 1 < differences.size()) {
+				selectDifference(current + 1);
+			}
+		});
+	}
+
+
+	@Override
+	public void updateUI() {
+		super.updateUI();
+		if (left != null) {
+			DiffKeyBinding.PREVIOUS_DIFFERENCE.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
+			DiffKeyBinding.NEXT_DIFFERENCE.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
+			left.refreshShortcuts();
+			right.refreshShortcuts();
+		}
 	}
 
 
@@ -670,6 +692,11 @@ public class DiffPanel extends JPanel {
 			add(heading, BorderLayout.NORTH);
 			add(scroll);
 			DiffSearchBar.installShortcut(area, this::openSearch);
+		}
+
+
+		void refreshShortcuts() {
+			DiffKeyBinding.FIND.refresh(area, WHEN_FOCUSED);
 		}
 
 

@@ -96,6 +96,27 @@ UIManager.put("DiffPanel.regexIcon", regexIcon);
 | Wrap around and highlight all | `DiffPanel.wrapIcon`, `DiffPanel.highlightAllIcon` |
 | Close search | `DiffPanel.closeIcon` |
 
+### Customizing diff key bindings
+
+To override a shortcut, set a Swing `KeyStroke` (or a string accepted by
+`KeyStroke.getKeyStroke(String)`) in `UIManager` before creating the panel.
+To refresh existing controls, call `SwingUtilities.updateComponentTreeUI(panel)`
+on the event dispatch thread.
+
+```java
+UIManager.put("DiffPanel.findKeyStroke", KeyStroke.getKeyStroke("ctrl K"));
+UIManager.put("DiffPanel.nextDifferenceKeyStroke", "F7");
+```
+
+| Action | UIManager key | Default |
+|---|---|---|
+| Open Find bar | `DiffPanel.findKeyStroke` | `Ctrl+F` (`Cmd+F` on macOS) |
+| Find next match | `DiffPanel.findNextKeyStroke` | `Enter` |
+| Find previous match | `DiffPanel.findPreviousKeyStroke` | `Shift+Enter` |
+| Close search | `DiffPanel.closeSearchKeyStroke` | `Escape` |
+| Previous difference | `DiffPanel.previousDifferenceKeyStroke` | Unbound |
+| Next difference | `DiffPanel.nextDifferenceKeyStroke` | Unbound |
+
 # Building
 
 RSyntaxTextArea uses [Gradle](http://gradle.org/) to build.  To compile, run
