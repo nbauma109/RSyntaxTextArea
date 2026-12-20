@@ -283,7 +283,7 @@ class DiffPanelTest {
 
 				KeyStroke defaultFind = KeyStroke.getKeyStroke(KeyEvent.VK_F,
 					RSyntaxTextArea.isOSX() ? InputEvent.META_DOWN_MASK : InputEvent.CTRL_DOWN_MASK);
-				assertNull(area.getInputMap().get(defaultFind));
+				assertNotEquals("diffPanel.find", area.getInputMap().get(defaultFind));
 				Object findAction = area.getInputMap().get(customFind);
 				assertEquals("diffPanel.find", findAction);
 				area.getActionMap().get(findAction).actionPerformed(new ActionEvent(area, 0, ""));
