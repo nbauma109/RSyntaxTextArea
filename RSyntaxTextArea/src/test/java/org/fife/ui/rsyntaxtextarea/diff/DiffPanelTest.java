@@ -142,6 +142,41 @@ class DiffPanelTest {
 
 
 	@Test
+	void preservesRegexEndOfInputAndWholeWordAlternatives() throws Exception {
+		compare(() -> panel.setLeftAndRight("Cat. cat. catapult dog hotdog", JAVA, "Original",
+			"dog", JAVA, "Revised"));
+		SwingUtilities.invokeAndWait(() -> {
+			RSyntaxTextArea area = layoutPanel().get(0);
+			openSearch(area);
+			control(area, "Regular expression").doClick(0);
+			JTextField query = findField(area);
+			RTextAreaHighlighter marks = (RTextAreaHighlighter)area.getHighlighter();
+			query.setText("\\Qcat.");
+			query.postActionEvent();
+			assertEquals("Cat.", area.getSelectedText());
+			assertEquals(2, marks.getMarkAllHighlightCount());
+
+			control(area, "Match case").doClick(0);
+			query.setText("(?x)cat\\. # literal dot");
+			query.postActionEvent();
+			assertEquals("cat.", area.getSelectedText());
+			assertEquals(1, marks.getMarkAllHighlightCount());
+
+			control(area, "Match whole word").doClick(0);
+			query.setText("\\Qcat");
+			query.postActionEvent();
+			assertEquals(1, marks.getMarkAllHighlightCount());
+			query.setText("(?x)dog # standalone");
+			query.postActionEvent();
+			assertEquals(1, marks.getMarkAllHighlightCount());
+			query.setText("cat|dog");
+			query.postActionEvent();
+			assertEquals(2, marks.getMarkAllHighlightCount());
+		});
+	}
+
+
+	@Test
 	void togglesSearchOptionsAndDisposesTheBar() throws Exception {
 		compare(() -> panel.setLeftAndRight("cat Cat scatter CAT", JAVA, "Original", "cat", JAVA, "Revised"));
 		SwingUtilities.invokeAndWait(() -> {

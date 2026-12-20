@@ -169,13 +169,35 @@ final class DiffSearchBar extends JPanel {
 				return null;
 			}
 			// Preserve case-sensitive escapes such as \S when mark-all normalizes text.
-			text = (matchCase.isSelected() ? "(?:" : "(?iu:") + text + ")";
+			if (!matchCase.isSelected()) {
+				text = "(?iu)" + text;
+			}
+			if (wholeWord.isSelected()) {
+				text = groupForWordBoundaries(text);
+			}
 		}
 		SearchContext context = new SearchContext(text, regex.isSelected() || matchCase.isSelected());
 		context.setRegularExpression(regex.isSelected());
 		context.setWholeWord(wholeWord.isSelected());
 		context.setMarkAll(highlight.isSelected());
 		return context;
+	}
+
+
+	// SearchEngine adds a boundary at each end. Group alternatives so both
+	// boundaries apply to every branch, even for patterns ending in a quote or comment.
+	private static String groupForWordBoundaries(String regex) {
+		String group = "(?:" + regex;
+		try {
+			return Pattern.compile(group + ")").pattern();
+		} catch (PatternSyntaxException e) {
+			// A valid expression can consume the closing parenthesis with \Q or (?x) #.
+			try {
+				return Pattern.compile(group + "\\E)").pattern();
+			} catch (PatternSyntaxException comment) {
+				return group + "\n)";
+			}
+		}
 	}
 
 
