@@ -8,6 +8,7 @@ import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.List;
+import java.util.Locale;
 import javax.swing.text.AbstractDocument;
 import javax.swing.text.AttributeSet;
 import javax.swing.text.BadLocationException;
@@ -156,6 +157,88 @@ class SearchEngineTest {
 		assertEquals(1, SearchEngine.markAll(textArea, context).getMarkedCount());
 		context.setSearchFor("(?x)dog # standalone");
 		assertEquals(1, SearchEngine.markAll(textArea, context).getMarkedCount());
+	}
+
+
+	@Test
+	void testWholeWordRegexPreservesUnicodeTrailingBoundary() {
+		// U+200C (ZWNJ) is a word character only when UNICODE_CHARACTER_CLASS is active.
+		String zwnj = String.valueOf((char)0x200c);
+		textArea.setText("cat" + zwnj + "fish");
+		textArea.setCaretPosition(0);
+		SearchContext context = new SearchContext("(?U)cat", true);
+		context.setRegularExpression(true);
+		context.setWholeWord(true);
+		context.setReplaceWith("dog");
+		context.setMarkAll(true);
+		assertFalse(findImpl(context));
+		assertEquals(0, SearchEngine.markAll(textArea, context).getMarkedCount());
+		assertEquals(0, replaceAllImpl(context));
+		assertEquals("cat" + zwnj + "fish", textArea.getText());
+
+		context.setSearchFor("(?U)cat|dog");
+		assertFalse(findImpl(context));
+
+		context.setSearchFor("(?U)\\Qcat");
+		assertFalse(findImpl(context));
+
+		context.setSearchFor("(?x)(?U)cat # trailing comment");
+		assertFalse(findImpl(context));
+
+		// Inline flag scoped to a group or later disabled should not leak out.
+		textArea.setCaretPosition(0);
+		context.setSearchFor("(?U:cat)");
+		assertTrue(findImpl(context));
+		textArea.setCaretPosition(0);
+		context.setSearchFor("(?U)cat(?-U)");
+		assertTrue(findImpl(context));
+		context.setSearchFor("\\Q(?U)\\Ecat");
+		assertEquals(0, SearchEngine.markAll(textArea, context).getMarkedCount());
+		textArea.setCaretPosition(0);
+		context.setSearchFor("(?x)# (?U)\ncat");
+		assertTrue(findImpl(context));
+	}
+
+
+	@Test
+	void testBackwardWrapCaseInsensitiveReplaceWithExpandingLowercase() {
+		Locale previous = Locale.getDefault();
+		Locale.setDefault(Locale.ENGLISH);
+		try {
+			textArea.setText("İx");
+			textArea.setCaretPosition(0);
+			SearchContext context = new SearchContext("x", false);
+			context.setReplaceWith("z");
+			context.setSearchForward(false);
+			context.setSearchWrap(true);
+			context.setMarkAll(true);
+
+			assertTrue(replaceImpl(context));
+			assertTrue(result.isWrapped());
+			assertEquals("İz", textArea.getText());
+
+			textArea.setText("İx");
+			context.setMarkAll(true);
+			assertEquals(1, SearchEngine.markAll(textArea, context).getMarkedCount());
+			RTextAreaHighlighter highlighter = (RTextAreaHighlighter)textArea.getHighlighter();
+			assertEquals(List.of(new DocumentRange(1, 2)), highlighter.getMarkAllHighlightRanges());
+		} finally {
+			Locale.setDefault(previous);
+		}
+	}
+
+
+	@Test
+	void testBackwardWrapRegexSkipsEmptyTrailingLineMatch() {
+		textArea.setText("foo\n\n");
+		textArea.setCaretPosition(0);
+		SearchContext context = new SearchContext("^.*$", true);
+		context.setRegularExpression(true);
+		context.setSearchForward(false);
+		context.setSearchWrap(true);
+		assertTrue(findImpl(context));
+		assertTrue(result.isWrapped());
+		assertSelected("foo", 0, true);
 	}
 
 

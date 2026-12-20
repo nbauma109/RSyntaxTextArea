@@ -5,8 +5,10 @@
 package org.fife.ui.rtextarea;
 
 import java.awt.Point;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -327,10 +329,8 @@ public final class SearchEngine {
 								boolean forward, boolean matchCase,
 								boolean wholeWord) {
 
-		// Make our variables lower case if we're ignoring case.
 		if (!matchCase) {
-			searchFor = searchFor.toLowerCase();
-			searchIn = searchIn.toLowerCase();
+			return getNextMatchPosIgnoreCase(searchFor, searchIn, forward, wholeWord);
 		}
 
 		if (wholeWord) {
@@ -361,6 +361,32 @@ public final class SearchEngine {
 							searchIn.lastIndexOf(searchFor);
 		}
 
+	}
+
+
+	/**
+	 * Searches <code>searchIn</code> for a case-insensitive literal match
+	 * without lowercasing the input copy, preserving offsets when lowercasing
+	 * expands a character (for example <code>\u0130</code>).
+	 */
+	private static int getNextMatchPosIgnoreCase(String searchFor,
+								String searchIn, boolean forward,
+								boolean wholeWord) {
+		int len = searchFor.length();
+		int maxStart = searchIn.length() - len;
+		if (maxStart < 0) {
+			return -1;
+		}
+		int i = forward ? 0 : maxStart;
+		int step = forward ? 1 : -1;
+		while (i >= 0 && i <= maxStart) {
+			if (searchIn.regionMatches(true, i, searchFor, 0, len) &&
+					(!wholeWord || isWholeWord(searchIn, i, len))) {
+				return i;
+			}
+			i += step;
+		}
+		return -1;
 	}
 
 
@@ -456,7 +482,15 @@ public final class SearchEngine {
 		// Search backwards
 		else {
 			List<?> matches = getMatches(m, replaceStr);
-			if (!matches.isEmpty()) {
+			if (replaceStr==null) {
+				for (int i = matches.size()-1; i >= 0; i--) {
+					Point loc = (Point)matches.get(i);
+					if (loc.x != loc.y) {
+						return loc;
+					}
+				}
+			}
+			else if (!matches.isEmpty()) {
 				return matches.get(matches.size()-1);
 			}
 		}
@@ -471,17 +505,130 @@ public final class SearchEngine {
 	private static Pattern wholeWordPattern(String regex, int flags) {
 		Pattern.compile(regex, flags);
 		String prefix = "\\b(?:" + regex;
+		String trailing = trailingWordBoundary(regex, flags);
 		try {
-			return Pattern.compile(prefix + ")\\b", flags);
+			return Pattern.compile(prefix + ")" + trailing, flags);
 		} catch (PatternSyntaxException e) {
 			// A trailing \Q quote or a COMMENTS-mode line comment can consume
 			// the closing group. Terminate it explicitly before the boundary.
 			try {
-				return Pattern.compile(prefix + "\\E)\\b", flags);
+				return Pattern.compile(prefix + "\\E)" + trailing, flags);
 			} catch (PatternSyntaxException comment) {
-				return Pattern.compile(prefix + "\n)\\b", flags);
+				return Pattern.compile(prefix + "\n)" + trailing, flags);
 			}
 		}
+	}
+
+
+	// Closing the synthetic (?:...) group restores the outer flags before the
+	// trailing \b. Preserve the effective top-level UNICODE_CHARACTER_CLASS
+	// setting from the end of the original expression for that boundary.
+	private static String trailingWordBoundary(String regex, int flags) {
+		final int unicodeBit = 1;
+		final int commentsBit = 2;
+		boolean initialUnicode = (flags & Pattern.UNICODE_CHARACTER_CLASS) != 0;
+		int state = (initialUnicode ? unicodeBit : 0) |
+				((flags & Pattern.COMMENTS) != 0 ? commentsBit : 0);
+		Deque<Integer> stack = new ArrayDeque<>();
+		boolean inQuote = false;
+		int charClassDepth = 0;
+		boolean charClassStart = false;
+
+		for (int i = 0; i < regex.length(); i++) {
+			char ch = regex.charAt(i);
+			if (inQuote) {
+				if (ch == '\\' && i + 1 < regex.length() && regex.charAt(i + 1) == 'E') {
+					inQuote = false;
+					i++;
+				}
+				continue;
+			}
+			if (charClassDepth == 0 && (state & commentsBit) != 0 && ch == '#') {
+				while (i + 1 < regex.length() && regex.charAt(i + 1) != '\n' && regex.charAt(i + 1) != '\r') {
+					i++;
+				}
+				continue;
+			}
+			if (ch == '\\') {
+				if (i + 1 < regex.length()) {
+					char next = regex.charAt(i + 1);
+					if (next == 'Q') {
+						inQuote = true;
+					}
+					i++;
+				}
+				continue;
+			}
+			if (charClassDepth > 0) {
+				if (ch == '[' && i + 1 < regex.length()) {
+					charClassDepth++;
+					charClassStart = true;
+				}
+				else if (ch == '^' && charClassStart) {
+					continue;
+				}
+				else if (ch == ']' && !charClassStart) {
+					charClassDepth--;
+				}
+				else {
+					charClassStart = false;
+				}
+				continue;
+			}
+			if (ch == '[') {
+				charClassDepth = 1;
+				charClassStart = true;
+			}
+			else if (ch == ')') {
+				if (!stack.isEmpty()) {
+					state = stack.pop();
+				}
+			}
+			else if (ch == '(') {
+				if (i + 1 < regex.length() && regex.charAt(i + 1) == '?') {
+					int j = i + 2;
+					int updated = state;
+					boolean enabling = true;
+					while (j < regex.length()) {
+						char f = regex.charAt(j);
+						if (f == '-') {
+							enabling = false;
+						}
+						else if (f == 'U') {
+							updated = enabling ? (updated | unicodeBit) : (updated & ~unicodeBit);
+						}
+						else if (f == 'x') {
+							updated = enabling ? (updated | commentsBit) : (updated & ~commentsBit);
+						}
+						else if ("idmsu".indexOf(f) < 0) {
+							break;
+						}
+						j++;
+					}
+					if (j < regex.length() && regex.charAt(j) == ')') {
+						state = updated;
+						i = j;
+					}
+					else if (j < regex.length() && regex.charAt(j) == ':') {
+						stack.push(state);
+						state = updated;
+						i = j;
+					}
+					else {
+						stack.push(state);
+					}
+				}
+				else {
+					stack.push(state);
+				}
+			}
+		}
+
+		boolean trailingUnicode = (state & unicodeBit) != 0;
+		if (trailingUnicode == initialUnicode) {
+			return "\\b";
+		}
+		return trailingUnicode ? "(?U:\\b)" : "(?-U:\\b)";
 	}
 
 
@@ -720,17 +867,6 @@ public final class SearchEngine {
 
 			String findIn = textArea.getText();
 			int start = 0;
-
-			// Optimization for pedantic worst-case of thousands of matches
-			// while doing a case-insensitive search.  Go ahead and normalize
-			// case just once, so that toLowerCase() isn't done for toMark and
-			// findIn for each match found.
-			// Lowercasing a regex can change its meaning, e.g. \S becomes \s.
-			if (!context.getMatchCase() && !context.isRegularExpression()) {
-				context.setMatchCase(true);
-				context.setSearchFor(toMark.toLowerCase());
-				findIn = findIn.toLowerCase();
-			}
 
 			SearchResult res = SearchEngine.findImpl(findIn, context);
 			while (res.wasFound()) {
