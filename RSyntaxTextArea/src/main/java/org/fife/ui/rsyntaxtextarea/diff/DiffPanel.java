@@ -465,7 +465,10 @@ public class DiffPanel extends JPanel {
 			endA -= length;
 			endB -= length;
 		}
-		Color emphasis = tint(CHANGED, isDarkEditorBackground() ? 130 : 95);
+		boolean leftEmpty = start[0] >= endA;
+		boolean rightEmpty = start[1] >= endB;
+		Color accent = leftEmpty ? INSERTED : (rightEmpty ? DELETED : CHANGED);
+		Color emphasis = tint(accent, isDarkEditorBackground() ? 130 : 95);
 		if (side == left) {
 			left.emphasize(x, start[0], endA, emphasis);
 		}
