@@ -49,9 +49,15 @@ import org.fife.ui.rtextarea.RTextScrollPane;
 public class DiffPanel extends JPanel {
 
 	private static final DiffAlgorithm DEFAULT_ALGORITHM = new MyersDiffAlgorithm();
-	private static final Color INSERTED = new Color(0x269453);
-	private static final Color DELETED = new Color(0xd34754);
-	private static final Color CHANGED = new Color(0x3984d8);
+	private static final Color INSERTED_LIGHT = new Color(229, 242, 229);
+	private static final Color DELETED_LIGHT = new Color(255, 229, 229);
+	private static final Color CHANGED_LIGHT = new Color(229, 242, 255);
+	private static final Color INSERTED_DARK = new Color(40, 80, 40);
+	private static final Color DELETED_DARK = new Color(80, 40, 40);
+	private static final Color CHANGED_DARK = new Color(40, 70, 100);
+	private static final Color INSERTED_EDGE = new Color(0x269453);
+	private static final Color DELETED_EDGE = new Color(0xd34754);
+	private static final Color CHANGED_EDGE = new Color(0x3984d8);
 
 	private final Side left = new Side();
 	private final Side right = new Side();
@@ -148,11 +154,24 @@ public class DiffPanel extends JPanel {
 	 */
 	public void setEditorFont(Font font) {
 		Objects.requireNonNull(font);
-		left.area.setFont(font);
-		right.area.setFont(font);
-		left.scroll.getGutter().setLineNumberFont(font);
-		right.scroll.getGutter().setLineNumberFont(font);
+		applyEditorFont(left, font);
+		applyEditorFont(right, font);
 		refreshAppearance();
+	}
+
+
+	private static void applyEditorFont(Side side, Font font) {
+		side.area.setFont(font);
+		if (!font.isBold()) {
+			var scheme = side.area.getSyntaxScheme();
+			for (int i = 0; i < scheme.getStyleCount(); i++) {
+				var style = scheme.getStyle(i);
+				if (style != null && style.font != null && style.font.isBold()) {
+					style.font = style.font.deriveFont(style.font.getStyle() & ~Font.BOLD);
+				}
+			}
+		}
+		side.scroll.getGutter().setLineNumberFont(font);
 	}
 
 
@@ -506,15 +525,13 @@ public class DiffPanel extends JPanel {
 		if (inline.isEmpty()) {
 			return;
 		}
-		int alpha = isDarkEditorBackground() ? 130 : 95;
 		for (Difference d : inline) {
-			Color accent = colorFor(d);
-			Color emphasis = tint(accent, alpha);
+			Color fill = fillColorFor(d);
 			if (side == left && d.getLeftStart() < d.getLeftEnd()) {
-				left.emphasize(x, spansA.get(d.getLeftStart())[0], spansA.get(d.getLeftEnd() - 1)[1], emphasis);
+				left.emphasize(x, spansA.get(d.getLeftStart())[0], spansA.get(d.getLeftEnd() - 1)[1], fill);
 			}
 			else if (side == right && d.getRightStart() < d.getRightEnd()) {
-				right.emphasize(y, spansB.get(d.getRightStart())[0], spansB.get(d.getRightEnd() - 1)[1], emphasis);
+				right.emphasize(y, spansB.get(d.getRightStart())[0], spansB.get(d.getRightEnd() - 1)[1], fill);
 			}
 		}
 	}
@@ -577,16 +594,23 @@ public class DiffPanel extends JPanel {
 	}
 
 
-	private static Color tint(Color color, int alpha) {
-		return new Color(color.getRed(), color.getGreen(), color.getBlue(), alpha);
+	private static Color colorFor(Difference d) {
+		if (d.getLeftStart() == d.getLeftEnd()) {
+			return INSERTED_EDGE;
+		}
+		return d.getRightStart() == d.getRightEnd() ? DELETED_EDGE : CHANGED_EDGE;
 	}
 
 
-	private static Color colorFor(Difference d) {
+	private Color fillColorFor(Difference d) {
+		boolean dark = isDarkEditorBackground();
 		if (d.getLeftStart() == d.getLeftEnd()) {
-			return INSERTED;
+			return dark ? INSERTED_DARK : INSERTED_LIGHT;
 		}
-		return d.getRightStart() == d.getRightEnd() ? DELETED : CHANGED;
+		if (d.getRightStart() == d.getRightEnd()) {
+			return dark ? DELETED_DARK : DELETED_LIGHT;
+		}
+		return dark ? CHANGED_DARK : CHANGED_LIGHT;
 	}
 
 
@@ -638,13 +662,14 @@ public class DiffPanel extends JPanel {
 						break;
 					}
 					Color color = colorFor(d);
+					Color fill = fillColorFor(d);
 					Path2D band = new Path2D.Float();
 					band.moveTo(x, y1);
 					band.curveTo(x + width / 2, y1, x + width / 2, y3, x + width, y3);
 					band.lineTo(x + width, y4);
 					band.curveTo(x + width / 2, y4, x + width / 2, y2, x, y2);
 					band.closePath();
-					g.setColor(tint(color, i == current ? 130 : 55));
+					g.setColor(fill);
 					g.fill(band);
 					Color selectedEdge = isDarkEditorBackground() ? color.brighter() : color.darker();
 					g.setColor(i == current ? selectedEdge : color);
@@ -735,7 +760,7 @@ public class DiffPanel extends JPanel {
 				Color color = colorFor(visible);
 				int height = marker(bounds, visible).height;
 				boolean selected = current >= i && current < next;
-				g.setColor(tint(color, selected ? 130 : 55));
+				g.setColor(fillColorFor(visible));
 				g.fillRect(r.x, r.y, r.width, height);
 				g.setColor(selected ? (isDarkEditorBackground() ? color.brighter() : color.darker()) : color);
 				g.drawRect(r.x, r.y, r.width - 1, height - 1);
@@ -875,8 +900,9 @@ public class DiffPanel extends JPanel {
 				if (start >= paintedEnd) {
 					break;
 				}
-				highlight(Math.max(start, paintedStart), Math.min(end, paintedEnd),
-					tint(colorFor(d), isDarkEditorBackground() ? 75 : 45));
+				if (d.getLeftStart() == d.getLeftEnd() || d.getRightStart() == d.getRightEnd()) {
+					highlight(Math.max(start, paintedStart), Math.min(end, paintedEnd), fillColorFor(d));
+				}
 				if (isEqualSizeReplacement(d)) {
 					int firstLine = Math.max(start, paintedStart);
 					int lastLine = Math.min(end, paintedEnd);
