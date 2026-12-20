@@ -259,9 +259,12 @@ class SearchEngineTest {
 		textArea.setCaretPosition(0);
 		context.setSearchFor("\\c)");
 		assertTrue(findImpl(context));
-		textArea.setText(String.valueOf((char)0x01) + "cat" + zwnj);
+		textArea.setText("icat ");
 		textArea.setCaretPosition(0);
-		context.setSearchFor("[\\cA](?U)cat");
+		context.setSearchFor("[\\c)](?U)cat");
+		assertTrue(findImpl(context));
+		textArea.setText("icat" + zwnj);
+		textArea.setCaretPosition(0);
 		assertFalse(findImpl(context));
 	}
 
