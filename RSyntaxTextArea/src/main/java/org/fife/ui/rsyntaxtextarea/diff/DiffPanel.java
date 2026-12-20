@@ -411,6 +411,12 @@ public class DiffPanel extends JPanel {
 	}
 
 
+	private static boolean isEqualSizeReplacement(Difference d) {
+		int leftCount = d.getLeftEnd() - d.getLeftStart();
+		return leftCount > 0 && leftCount == d.getRightEnd() - d.getRightStart();
+	}
+
+
 	// Ignored indentation can give the same prefix two different source offsets.
 	private int[] prefixEnds(String a, String b) {
 		int x = 0;
@@ -458,10 +464,10 @@ public class DiffPanel extends JPanel {
 			endB -= length;
 		}
 		if (side == left) {
-			left.emphasize(x, start[0], endA, tint(DELETED, 85));
+			left.emphasize(x, start[0], endA, tint(DELETED, isDarkEditorBackground() ? 120 : 95));
 		}
 		else {
-			right.emphasize(y, start[1], endB, tint(INSERTED, 85));
+			right.emphasize(y, start[1], endB, tint(INSERTED, isDarkEditorBackground() ? 120 : 95));
 		}
 	}
 
@@ -823,8 +829,15 @@ public class DiffPanel extends JPanel {
 				}
 				highlight(Math.max(start, paintedStart), Math.min(end, paintedEnd),
 					tint(colorFor(d), isDarkEditorBackground() ? 75 : 45));
-				if (isSingleLineReplacement(d)) {
-					highlightReplacement(this, d.getLeftStart(), d.getRightStart());
+				if (isEqualSizeReplacement(d)) {
+					int firstLine = Math.max(start, paintedStart);
+					int lastLine = Math.min(end, paintedEnd);
+					int delta = original ? d.getRightStart() - d.getLeftStart() : d.getLeftStart() - d.getRightStart();
+					for (int line = firstLine; line < lastLine; line++) {
+						int leftLine = original ? line : line + delta;
+						int rightLine = original ? line + delta : line;
+						highlightReplacement(this, leftLine, rightLine);
+					}
 				}
 			}
 		}
