@@ -380,13 +380,41 @@ public final class SearchEngine {
 		int i = forward ? 0 : maxStart;
 		int step = forward ? 1 : -1;
 		while (i >= 0 && i <= maxStart) {
-			if (searchIn.regionMatches(true, i, searchFor, 0, len) &&
+			if (matchesIgnoreCaseAt(searchIn, i, searchFor) &&
 					(!wholeWord || isWholeWord(searchIn, i, len))) {
 				return i;
 			}
 			i += step;
 		}
 		return -1;
+	}
+
+
+	/**
+	 * Compares code points case-insensitively at <code>offset</code> so
+	 * supplementary case pairs (e.g. U+10400/U+10428) match without
+	 * changing offsets in <code>searchIn</code>.
+	 */
+	private static boolean matchesIgnoreCaseAt(String searchIn, int offset, String searchFor) {
+		int inIdx = offset;
+		int forIdx = 0;
+		int inLen = searchIn.length();
+		int forLen = searchFor.length();
+		while (forIdx < forLen) {
+			if (inIdx >= inLen) {
+				return false;
+			}
+			int c1 = searchIn.codePointAt(inIdx);
+			int c2 = searchFor.codePointAt(forIdx);
+			if (c1 != c2 &&
+					Character.toUpperCase(c1) != Character.toUpperCase(c2) &&
+					Character.toLowerCase(c1) != Character.toLowerCase(c2)) {
+				return false;
+			}
+			inIdx += Character.charCount(c1);
+			forIdx += Character.charCount(c2);
+		}
+		return true;
 	}
 
 
@@ -543,7 +571,7 @@ public final class SearchEngine {
 				}
 				continue;
 			}
-			if (charClassDepth == 0 && (state & commentsBit) != 0 && ch == '#') {
+			if ((state & commentsBit) != 0 && ch == '#') {
 				while (i + 1 < regex.length() && regex.charAt(i + 1) != '\n' && regex.charAt(i + 1) != '\r') {
 					i++;
 				}
@@ -554,6 +582,9 @@ public final class SearchEngine {
 					char next = regex.charAt(i + 1);
 					if (next == 'Q') {
 						inQuote = true;
+					}
+					else if (charClassDepth > 0) {
+						charClassStart = false;
 					}
 					i++;
 				}

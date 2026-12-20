@@ -197,6 +197,43 @@ class SearchEngineTest {
 		textArea.setCaretPosition(0);
 		context.setSearchFor("(?x)# (?U)\ncat");
 		assertTrue(findImpl(context));
+		textArea.setText("acat" + zwnj);
+		textArea.setCaretPosition(0);
+		context.setSearchFor("(?x)[a# ](?U)\n]cat");
+		assertTrue(findImpl(context));
+		textArea.setText("1cat" + zwnj);
+		textArea.setCaretPosition(0);
+		context.setSearchFor("[\\w](?U)cat");
+		assertFalse(findImpl(context));
+		// Cover nested/negated character classes, flag clearing, and groups.
+		textArea.setText("bcat" + zwnj);
+		textArea.setCaretPosition(0);
+		context.setSearchFor("[^a[c]](?U)cat");
+		assertFalse(findImpl(context));
+		textArea.setText("bcat" + zwnj);
+		textArea.setCaretPosition(0);
+		context.setSearchFor("(?:b)(?iU)cat");
+		assertFalse(findImpl(context));
+		textArea.setText("bcat" + zwnj);
+		textArea.setCaretPosition(0);
+		context.setSearchFor("(?x)b(?-x)(?U)cat");
+		assertFalse(findImpl(context));
+		textArea.setText("bcat" + zwnj);
+		textArea.setCaretPosition(0);
+		context.setSearchFor("(?U)\\Q(?-U)\\Ecat");
+		assertFalse(findImpl(context));
+		textArea.setText("cat" + zwnj);
+		textArea.setCaretPosition(0);
+		context.setSearchFor("(?<w>cat)");
+		assertTrue(findImpl(context));
+		textArea.setText("cat" + zwnj);
+		textArea.setCaretPosition(0);
+		context.setSearchFor("((?U)cat)");
+		assertTrue(findImpl(context));
+		textArea.setText("cat" + zwnj);
+		textArea.setCaretPosition(0);
+		context.setSearchFor("(?U)cat(?-U) ");
+		assertFalse(findImpl(context));
 	}
 
 
@@ -222,6 +259,14 @@ class SearchEngineTest {
 			assertEquals(1, SearchEngine.markAll(textArea, context).getMarkedCount());
 			RTextAreaHighlighter highlighter = (RTextAreaHighlighter)textArea.getHighlighter();
 			assertEquals(List.of(new DocumentRange(1, 2)), highlighter.getMarkAllHighlightRanges());
+
+			// Supplementary code point case pair (U+10400 / U+10428)
+			String upperDeseret = new String(Character.toChars(0x10400));
+			String lowerDeseret = new String(Character.toChars(0x10428));
+			assertEquals(0, SearchEngine.getNextMatchPos(lowerDeseret, upperDeseret, true, false, false));
+			assertEquals(0, SearchEngine.getNextMatchPos(upperDeseret, lowerDeseret, false, false, true));
+			assertEquals(-1, SearchEngine.getNextMatchPos("abc", "ab", true, false, false));
+			assertEquals(-1, SearchEngine.getNextMatchPos("x", "y", true, false, false));
 		} finally {
 			Locale.setDefault(previous);
 		}
@@ -239,6 +284,12 @@ class SearchEngineTest {
 		assertTrue(findImpl(context));
 		assertTrue(result.isWrapped());
 		assertSelected("foo", 0, true);
+
+		// All empty matches returns not found.
+		textArea.setText("\n\n");
+		textArea.setCaretPosition(0);
+		context.setSearchFor("^$");
+		assertFalse(findImpl(context));
 	}
 
 
