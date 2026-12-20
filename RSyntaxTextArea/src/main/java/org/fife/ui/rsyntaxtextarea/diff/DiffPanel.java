@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ExecutionException;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JSplitPane;
@@ -64,6 +65,12 @@ public class DiffPanel extends JPanel {
 		navigation.add(previous);
 		navigation.add(next);
 		navigation.add(status);
+		JCheckBox whitespace = new JCheckBox("Show whitespace");
+		whitespace.addItemListener(e -> {
+			left.area.setWhitespaceVisible(whitespace.isSelected());
+			right.area.setWhitespaceVisible(whitespace.isSelected());
+		});
+		navigation.add(whitespace);
 		add(navigation, BorderLayout.NORTH);
 		JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, right);
 		split.setResizeWeight(0.5);

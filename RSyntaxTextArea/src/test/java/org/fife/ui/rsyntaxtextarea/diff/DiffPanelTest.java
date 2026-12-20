@@ -4,15 +4,18 @@
  */
 package org.fife.ui.rsyntaxtextarea.diff;
 
+import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import javax.swing.JCheckBox;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 
@@ -50,6 +53,32 @@ class DiffPanelTest {
 			assertTrue(panel.isComparing());
 		});
 		assertTrue(ready.await(10, TimeUnit.SECONDS));
+	}
+
+
+	@Test
+	void togglesWhitespaceInBothPanesWithoutRecomparing() throws Exception {
+		compare(() -> panel.setLeftAndRight("a b", JAVA, "Before", "a\tb", JAVA, "After"));
+		SwingUtilities.invokeAndWait(() -> {
+			List<Difference> changes = panel.getDifferences();
+			assertEquals(1, changes.size());
+			BorderLayout layout = (BorderLayout)panel.getLayout();
+			JPanel navigation = (JPanel)layout.getLayoutComponent(BorderLayout.NORTH);
+			JCheckBox toggle = Arrays.stream(navigation.getComponents())
+				.filter(JCheckBox.class::isInstance).map(JCheckBox.class::cast)
+				.filter(box -> "Show whitespace".equals(box.getText())).findFirst().orElseThrow();
+			List<RSyntaxTextArea> areas = new ArrayList<>();
+			layoutAndCollect(panel, areas);
+			assertEquals(2, areas.size());
+			assertFalse(toggle.isSelected());
+			areas.forEach(area -> assertFalse(area.isWhitespaceVisible()));
+			toggle.doClick(0);
+			areas.forEach(area -> assertTrue(area.isWhitespaceVisible()));
+			toggle.doClick(0);
+			areas.forEach(area -> assertFalse(area.isWhitespaceVisible()));
+			assertFalse(panel.isComparing());
+			assertSame(changes, panel.getDifferences());
+		});
 	}
 
 

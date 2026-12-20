@@ -25,6 +25,8 @@ Each read-only pane has its own title, line numbers and syntax style. Green mark
 red marks deletions, amber marks replacements and blue marks the current location.
 Single-line replacements also mark the differing span within each line.
 Scrolling follows corresponding lines without inserting padding into the text.
+Select **Show whitespace** to reveal spaces and tabs in both panes. Markers are hidden
+by default. The toggle leaves comparison results unchanged.
 
 ```java
 DiffPanel panel = new DiffPanel();
