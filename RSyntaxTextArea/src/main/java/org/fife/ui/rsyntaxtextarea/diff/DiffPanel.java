@@ -16,8 +16,10 @@ import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Path2D;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Predicate;
 import javax.swing.JButton;
@@ -55,6 +57,7 @@ public class DiffPanel extends JPanel {
 	private final Overview overview = new Overview();
 	private final JButton previous = new JButton("↑ Previous");
 	private final JButton next = new JButton("↓ Next");
+	private final JCheckBox ignoreWhitespace = new JCheckBox("Ignore whitespace");
 	private final JLabel status = new JLabel("Select two texts");
 	private DiffAlgorithm algorithm = DEFAULT_ALGORITHM;
 	private SwingWorker<List<Difference>, Void> worker;
@@ -86,6 +89,8 @@ public class DiffPanel extends JPanel {
 			right.showWhitespace(whitespace.isSelected());
 		});
 		navigation.add(whitespace);
+		ignoreWhitespace.addItemListener(e -> refresh());
+		navigation.add(ignoreWhitespace);
 		add(navigation, BorderLayout.NORTH);
 		add(split);
 		add(overview, BorderLayout.LINE_END);
@@ -193,10 +198,11 @@ public class DiffPanel extends JPanel {
 		status.setText((index + 1) + " / " + differences.size());
 		syncing = true;
 		try {
-			int column = isSingleLineReplacement(change) ?
-				commonPrefix(left.lines.get(change.getLeftStart()), right.lines.get(change.getRightStart())) : 0;
-			left.reveal(change.getLeftStart(), change.getLeftEnd(), column);
-			right.reveal(change.getRightStart(), change.getRightEnd(), column);
+			int[] columns = isSingleLineReplacement(change) ?
+				prefixEnds(left.lines.get(change.getLeftStart()), right.lines.get(change.getRightStart())) :
+				new int[2];
+			left.reveal(change.getLeftStart(), change.getLeftEnd(), columns[0]);
+			right.reveal(change.getRightStart(), change.getRightEnd(), columns[1]);
 			split.repaint();
 			overview.repaint();
 		} finally {
@@ -228,6 +234,7 @@ public class DiffPanel extends JPanel {
 		if (a == null || b == null) {
 			return;
 		}
+		boolean ignore = ignoreWhitespace.isSelected();
 		DiffAlgorithm strategy = algorithm;
 		boolean alignXml = strategy == DEFAULT_ALGORITHM &&
 			SyntaxConstants.SYNTAX_STYLE_XML.equals(left.area.getSyntaxEditingStyle()) &&
@@ -236,7 +243,9 @@ public class DiffPanel extends JPanel {
 		worker = new SwingWorker<>() {
 			@Override
 			protected List<Difference> doInBackground() {
-				List<Difference> result = List.copyOf(strategy.compare(a, b));
+				List<String> original = ignore ? withoutWhitespace(a) : a;
+				List<String> revised = ignore ? withoutWhitespace(b) : b;
+				List<Difference> result = List.copyOf(strategy.compare(original, revised));
 				if (alignXml) {
 					result = XmlDiffAlignment.align(a, b, result);
 				}
@@ -269,6 +278,26 @@ public class DiffPanel extends JPanel {
 		};
 		worker.execute();
 		firePropertyChange("comparing", pending, true);
+	}
+
+
+	// Keep one comparison key per source line so providers return original coordinates.
+	private static List<String> withoutWhitespace(List<String> lines) {
+		List<String> keys = new ArrayList<>(lines.size());
+		for (String line : lines) {
+			if (Thread.currentThread().isInterrupted()) {
+				throw new CancellationException();
+			}
+			StringBuilder key = new StringBuilder(line.length());
+			for (int i = 0; i < line.length(); i++) {
+				char ch = line.charAt(i);
+				if (!Character.isWhitespace(ch)) {
+					key.append(ch);
+				}
+			}
+			keys.add(key.length() == line.length() ? line : key.toString());
+		}
+		return List.copyOf(keys);
 	}
 
 
@@ -307,12 +336,26 @@ public class DiffPanel extends JPanel {
 	}
 
 
-	private static int commonPrefix(String a, String b) {
-		int start = 0;
-		while (start < a.length() && start < b.length() && a.codePointAt(start) == b.codePointAt(start)) {
-			start += Character.charCount(a.codePointAt(start));
+	// Ignored indentation can give the same prefix two different source offsets.
+	private int[] prefixEnds(String a, String b) {
+		int x = 0;
+		int y = 0;
+		while (true) {
+			if (ignoreWhitespace.isSelected()) {
+				while (x < a.length() && Character.isWhitespace(a.charAt(x))) {
+					x++;
+				}
+				while (y < b.length() && Character.isWhitespace(b.charAt(y))) {
+					y++;
+				}
+			}
+			if (x == a.length() || y == b.length() || a.codePointAt(x) != b.codePointAt(y)) {
+				return new int[] {x, y};
+			}
+			int length = Character.charCount(a.codePointAt(x));
+			x += length;
+			y += length;
 		}
-		return start;
 	}
 
 
@@ -320,19 +363,30 @@ public class DiffPanel extends JPanel {
 	private void highlightReplacement(Side side, int x, int y) {
 		String a = left.lines.get(x);
 		String b = right.lines.get(y);
-		int start = commonPrefix(a, b);
+		int[] start = prefixEnds(a, b);
 		int endA = a.length();
 		int endB = b.length();
-		while (endA > start && endB > start && a.codePointBefore(endA) == b.codePointBefore(endB)) {
+		while (true) {
+			if (ignoreWhitespace.isSelected()) {
+				while (endA > start[0] && Character.isWhitespace(a.charAt(endA - 1))) {
+					endA--;
+				}
+				while (endB > start[1] && Character.isWhitespace(b.charAt(endB - 1))) {
+					endB--;
+				}
+			}
+			if (endA == start[0] || endB == start[1] || a.codePointBefore(endA) != b.codePointBefore(endB)) {
+				break;
+			}
 			int length = Character.charCount(a.codePointBefore(endA));
 			endA -= length;
 			endB -= length;
 		}
 		if (side == left) {
-			left.emphasize(x, start, endA, tint(DELETED, 85));
+			left.emphasize(x, start[0], endA, tint(DELETED, 85));
 		}
 		else {
-			right.emphasize(y, start, endB, tint(INSERTED, 85));
+			right.emphasize(y, start[1], endB, tint(INSERTED, 85));
 		}
 	}
 
@@ -427,15 +481,19 @@ public class DiffPanel extends JPanel {
 		protected void paintChildren(Graphics graphics) {
 			super.paintChildren(graphics);
 			Graphics2D g = (Graphics2D)graphics.create();
+			Graphics original = graphics.create();
+			Graphics revised = graphics.create();
 			try {
 				Rectangle a = left.boundsIn(this);
 				Rectangle b = right.boundsIn(this);
 				int x = left.getX() + left.getWidth();
 				int width = right.getX() - x;
+				original.clipRect(a.x, a.y, a.width, a.height);
+				revised.clipRect(b.x, b.y, b.width, b.height);
 				int top = Math.max(a.y, b.y);
-				int bottom = Math.min(a.y + a.height, b.y + b.height);
+				int bottom = Math.max(a.y + a.height, b.y + b.height);
 				int edge = a.x + a.width;
-				g.clipRect(edge, top, b.x - edge, bottom - top);
+				g.clipRect(edge, top, b.x - edge, Math.min(a.y + a.height, b.y + b.height) - top);
 				g.setColor(getBackground());
 				g.fillRect(x, top, width, bottom - top);
 				g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -466,10 +524,31 @@ public class DiffPanel extends JPanel {
 					g.drawLine(edge, y2, x, y2);
 					g.drawLine(x + width, y3, b.x, y3);
 					g.drawLine(x + width, y4, b.x, y4);
+					paintEdges(original, a, y1, y2, g.getColor(), i == current);
+					paintEdges(revised, b, y3, y4, g.getColor(), i == current);
 				}
 			} finally {
+				original.dispose();
+				revised.dispose();
 				g.dispose();
 			}
+		}
+
+
+		// Draw on row boundaries. An empty range is a single insertion point,
+		// including at the first or last pixel of the viewport.
+		private void paintEdges(Graphics g, Rectangle view, int start, int end, Color color, boolean selected) {
+			g.setColor(color);
+			int thickness = selected ? 2 : 1;
+			if (start == end) {
+				if (start >= view.y && start <= view.y + view.height) {
+					int y = Math.min(start, view.y + view.height - thickness);
+					g.fillRect(view.x, y, view.width, thickness);
+				}
+				return;
+			}
+			g.fillRect(view.x, start, view.width, thickness);
+			g.fillRect(view.x, end - thickness, view.width, thickness);
 		}
 	}
 

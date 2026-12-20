@@ -5,6 +5,7 @@
 package org.fife.ui.rsyntaxtextarea.diff;
 
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Graphics;
@@ -241,16 +242,114 @@ class DiffPanelTest {
 
 
 	@Test
+	void ignoresWhitespaceIndependentlyOfMarkerVisibility() throws Exception {
+		String a = "a b\nanchor\n  int x = 1; ";
+		String b = "a\tb\nanchor\nint x=2;";
+		compare(() -> panel.setLeftAndRight(a, JAVA, "Original", b, JAVA, "Revised"));
+		compare(() -> {
+			assertFalse(checkbox("Ignore whitespace").isSelected());
+			assertEquals(2, panel.getDifferences().size());
+			checkbox("Show whitespace").doClick(0);
+			checkbox("Ignore whitespace").doClick(0);
+		});
+		SwingUtilities.invokeAndWait(() -> {
+			assertNull(panel.getFailure());
+			assertEquals(1, panel.getDifferences().size());
+			assertEquals(2, panel.getDifferences().get(0).getLeftStart());
+			List<RSyntaxTextArea> areas = layoutPanel();
+			assertEquals(a, areas.get(0).getText());
+			assertEquals(b, areas.get(1).getText());
+			for (RSyntaxTextArea area : areas) {
+				assertTrue(area.isWhitespaceVisible());
+				var marks = area.getHighlighter().getHighlights();
+				assertEquals(1, marks.length);
+				assertEquals(area.getText().length() - (area == areas.get(0) ? 3 : 2), marks[0].getStartOffset());
+				assertEquals(1, marks[0].getEndOffset() - marks[0].getStartOffset());
+			}
+			checkbox("Show whitespace").doClick(0);
+			assertFalse(panel.isComparing());
+			assertTrue(checkbox("Ignore whitespace").isSelected());
+		});
+		compare(() -> checkbox("Ignore whitespace").doClick(0));
+		SwingUtilities.invokeAndWait(() -> assertEquals(2, panel.getDifferences().size()));
+	}
+
+
+	@Test
+	void ignoringSpacesPreservesLineBreaks() throws Exception {
+		compare(() -> {
+			checkbox("Ignore whitespace").doClick(0);
+			panel.setLeftAndRight("  a b ", JAVA, "Original", "ab", JAVA, "Revised");
+		});
+		SwingUtilities.invokeAndWait(() -> {
+			assertNull(panel.getFailure());
+			assertTrue(panel.getDifferences().isEmpty());
+		});
+		compare(() -> panel.setRight("ab\n", JAVA, "Revised"));
+		SwingUtilities.invokeAndWait(() -> assertInsertionAtEnd());
+	}
+
+
+	private void assertInsertionAtEnd() {
+		assertEquals(1, panel.getDifferences().size());
+		Difference d = panel.getDifferences().get(0);
+		assertEquals(1, d.getLeftStart());
+		assertEquals(1, d.getLeftEnd());
+		assertEquals(1, d.getRightStart());
+		assertEquals(2, d.getRightEnd());
+	}
+
+
+	private JCheckBox checkbox(String label) {
+		BorderLayout layout = (BorderLayout)panel.getLayout();
+		JPanel navigation = (JPanel)layout.getLayoutComponent(BorderLayout.NORTH);
+		return Arrays.stream(navigation.getComponents())
+			.filter(JCheckBox.class::isInstance).map(JCheckBox.class::cast)
+			.filter(box -> label.equals(box.getText())).findFirst().orElseThrow();
+	}
+
+
+	@Test
+	void paintsFullWidthEdgesOnBothSidesOfInsertionsAndDeletions() throws Exception {
+		compare(() -> panel.setLeftAndRight("a\nb\nremoved\nc", JAVA, "Before", "a\nadded\nb\nc", JAVA, "After"));
+		SwingUtilities.invokeAndWait(() -> {
+			List<RSyntaxTextArea> areas = layoutPanel();
+			BufferedImage image = renderPanel();
+			assertEquals(2, panel.getDifferences().size());
+			for (int i = 0; i < areas.size(); i++) {
+				RSyntaxTextArea area = areas.get(i);
+				JViewport view = (JViewport)area.getParent();
+				Point origin = SwingUtilities.convertPoint(view, 0, 0, panel);
+				int height = area.getLineHeight();
+				int top = origin.y + area.getInsets().top;
+				// Green at the first gap, red at the second, even on the empty side.
+				assertEdge(image, origin.x, view.getWidth(), top + height, new Color(0x269453).darker());
+				assertEdge(image, origin.x, view.getWidth(), top + (i == 0 ? 2 : 3) * height, new Color(0xd34754));
+				if (i == 0) {
+					assertEdge(image, origin.x, view.getWidth(), top + 3 * height - 1, new Color(0xd34754));
+				}
+				else {
+					assertEdge(image, origin.x, view.getWidth(), top + 2 * height - 1, new Color(0x269453).darker());
+				}
+			}
+		});
+	}
+
+
+	private static void assertEdge(BufferedImage image, int x, int width, int y, Color expected) {
+		for (int i = x; i < x + width; i++) {
+			assertEquals(expected.getRGB(), image.getRGB(i, y));
+		}
+	}
+
+
+	@Test
 	void togglesWhitespaceInBothPanesWithoutRecomparing() throws Exception {
 		compare(() -> panel.setLeftAndRight("a b", JAVA, "Before", "a\tb", JAVA, "After"));
 		SwingUtilities.invokeAndWait(() -> {
 			List<Difference> changes = panel.getDifferences();
 			assertEquals(1, changes.size());
-			BorderLayout layout = (BorderLayout)panel.getLayout();
-			JPanel navigation = (JPanel)layout.getLayoutComponent(BorderLayout.NORTH);
-			JCheckBox toggle = Arrays.stream(navigation.getComponents())
-				.filter(JCheckBox.class::isInstance).map(JCheckBox.class::cast)
-				.filter(box -> "Show whitespace".equals(box.getText())).findFirst().orElseThrow();
+			JCheckBox toggle = checkbox("Show whitespace");
 			List<RSyntaxTextArea> areas = new ArrayList<>();
 			layoutAndCollect(panel, areas);
 			assertEquals(2, areas.size());
@@ -414,25 +513,31 @@ class DiffPanelTest {
 				assertEquals(1, highlights[0].getStartOffset());
 				assertEquals(3, highlights[0].getEndOffset());
 			}
-			BufferedImage image = new BufferedImage(800, 400, BufferedImage.TYPE_INT_RGB);
-			// RSyntaxTextArea requests graphics from its parent to initialize font metrics.
-			JPanel host = new JPanel() {
-				@Override
-				public Graphics getGraphics() {
-					return image.createGraphics();
-				}
-			};
-			host.setSize(800, 400);
-			host.add(panel);
-			host.addNotify();
-			Graphics2D g = image.createGraphics();
-			try {
-				panel.paint(g);
-			} finally {
-				g.dispose();
-				host.removeNotify();
-			}
+			renderPanel();
 		});
+	}
+
+
+	private BufferedImage renderPanel() {
+		BufferedImage image = new BufferedImage(panel.getWidth(), panel.getHeight(), BufferedImage.TYPE_INT_RGB);
+		// RSyntaxTextArea requests graphics from its parent to initialize font metrics.
+		JPanel host = new JPanel() {
+			@Override
+			public Graphics getGraphics() {
+				return image.createGraphics();
+			}
+		};
+		host.setSize(panel.getWidth(), panel.getHeight());
+		host.add(panel);
+		host.addNotify();
+		Graphics2D g = image.createGraphics();
+		try {
+			panel.paint(g);
+		} finally {
+			g.dispose();
+			host.removeNotify();
+		}
+		return image;
 	}
 
 
