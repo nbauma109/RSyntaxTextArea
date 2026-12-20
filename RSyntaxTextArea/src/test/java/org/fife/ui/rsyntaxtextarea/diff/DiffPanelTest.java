@@ -8,6 +8,7 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Point;
@@ -380,10 +381,13 @@ class DiffPanelTest {
 				assertFalse(area.getHighlightCurrentLine());
 			}
 			panel.applyTheme(light);
+			Font customFont = new Font(Font.MONOSPACED, Font.PLAIN, 16);
+			panel.setEditorFont(customFont);
 			for (RSyntaxTextArea area : layoutPanel()) {
 				Color bg = area.getBackground();
 				assertTrue(bg.getRed() > 128 && bg.getGreen() > 128 && bg.getBlue() > 128,
 					"Expected light editor background, got " + bg);
+				assertEquals(customFont, area.getFont());
 				assertFalse(area.getHighlightCurrentLine());
 			}
 		});

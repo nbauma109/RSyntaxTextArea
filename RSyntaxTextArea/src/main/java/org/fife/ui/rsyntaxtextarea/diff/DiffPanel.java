@@ -9,6 +9,7 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
@@ -135,6 +136,25 @@ public class DiffPanel extends JPanel {
 		theme.apply(right.area);
 		left.area.setHighlightCurrentLine(false);
 		right.area.setHighlightCurrentLine(false);
+		refreshAppearance();
+	}
+
+
+	/**
+	 * Sets the font used by both diff editor panes and refreshes line
+	 * highlights and connectors.
+	 *
+	 * @param font The editor font to apply.
+	 */
+	public void setEditorFont(Font font) {
+		Objects.requireNonNull(font);
+		left.area.setFont(font);
+		right.area.setFont(font);
+		refreshAppearance();
+	}
+
+
+	private void refreshAppearance() {
 		left.paintedEnd = 0;
 		right.paintedEnd = 0;
 		left.updateHighlights();

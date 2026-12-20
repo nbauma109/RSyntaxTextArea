@@ -126,12 +126,14 @@ UIManager.put("DiffPanel.nextDifferenceKeyStroke", "F7");
 
 `DiffPanel` does not switch themes on its own. Call `applyTheme(Theme)` to
 apply an `RSyntaxTextArea` theme to both panes while keeping current-line
-highlighting disabled and refreshing diff highlights:
+highlighting disabled and refreshing diff highlights. Call
+`setEditorFont(Font)` to apply a custom editor font to both panes:
 
 ```java
 Theme theme = Theme.load(getClass().getResourceAsStream(
     "/org/fife/ui/rsyntaxtextarea/themes/dark.xml"));
 panel.applyTheme(theme);
+panel.setEditorFont(font);
 ```
 
 # Building
