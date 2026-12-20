@@ -551,6 +551,8 @@ public final class SearchEngine {
 	// Closing the synthetic (?:...) group restores the outer flags before the
 	// trailing \b. Preserve the effective top-level UNICODE_CHARACTER_CLASS
 	// setting from the end of the original expression for that boundary.
+	// Callers validate regex with Pattern.compile first, so groups and escapes
+	// are well-formed.
 	private static String trailingWordBoundary(String regex, int flags) {
 		final int unicodeBit = 1;
 		final int commentsBit = 2;
@@ -578,20 +580,18 @@ public final class SearchEngine {
 				continue;
 			}
 			if (ch == '\\') {
-				if (i + 1 < regex.length()) {
-					char next = regex.charAt(i + 1);
-					if (next == 'Q') {
-						inQuote = true;
-					}
-					else if (charClassDepth > 0) {
-						charClassStart = false;
-					}
-					i++;
+				char next = regex.charAt(i + 1);
+				if (next == 'Q') {
+					inQuote = true;
 				}
+				else if (charClassDepth > 0) {
+					charClassStart = false;
+				}
+				i++;
 				continue;
 			}
 			if (charClassDepth > 0) {
-				if (ch == '[' && i + 1 < regex.length()) {
+				if (ch == '[') {
 					charClassDepth++;
 					charClassStart = true;
 				}
@@ -611,16 +611,14 @@ public final class SearchEngine {
 				charClassStart = true;
 			}
 			else if (ch == ')') {
-				if (!stack.isEmpty()) {
-					state = stack.pop();
-				}
+				state = stack.pop();
 			}
 			else if (ch == '(') {
-				if (i + 1 < regex.length() && regex.charAt(i + 1) == '?') {
+				if (regex.charAt(i + 1) == '?') {
 					int j = i + 2;
 					int updated = state;
 					boolean enabling = true;
-					while (j < regex.length()) {
+					for (;; j++) {
 						char f = regex.charAt(j);
 						if (f == '-') {
 							enabling = false;
@@ -634,13 +632,13 @@ public final class SearchEngine {
 						else if ("idmsu".indexOf(f) < 0) {
 							break;
 						}
-						j++;
 					}
-					if (j < regex.length() && regex.charAt(j) == ')') {
+					char end = regex.charAt(j);
+					if (end == ')') {
 						state = updated;
 						i = j;
 					}
-					else if (j < regex.length() && regex.charAt(j) == ':') {
+					else if (end == ':') {
 						stack.push(state);
 						state = updated;
 						i = j;

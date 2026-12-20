@@ -234,6 +234,22 @@ class SearchEngineTest {
 		textArea.setCaretPosition(0);
 		context.setSearchFor("(?U)cat(?-U) ");
 		assertFalse(findImpl(context));
+		textArea.setText("]cat" + zwnj);
+		textArea.setCaretPosition(0);
+		context.setSearchFor("[]a](?U)cat");
+		assertFalse(findImpl(context));
+		textArea.setText("acat" + zwnj);
+		textArea.setCaretPosition(0);
+		context.setSearchFor("[a^](?U)cat");
+		assertFalse(findImpl(context));
+		textArea.setText("\\acat" + zwnj);
+		textArea.setCaretPosition(0);
+		context.setSearchFor("(?U)\\Q\\a\\Ecat");
+		assertFalse(findImpl(context));
+		textArea.setText("acat" + zwnj);
+		textArea.setCaretPosition(0);
+		context.setSearchFor("(?x)a # comment\rcat");
+		assertTrue(findImpl(context));
 	}
 
 
