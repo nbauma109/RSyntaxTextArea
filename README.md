@@ -30,13 +30,17 @@ mark the differing span within each line.
 Use **Previous** and **Next** or click a colored marker in the right gutter to reveal
 a change in both panes. A heavier outline identifies the selected change.
 Scrolling follows corresponding lines without inserting padding into the text.
-Select **Show whitespace** to reveal spaces, tabs and end-of-line symbols in both panes.
+Each pane has its own **Find** field backed by RSyntaxTextArea's `SearchEngine`.
+Press Ctrl+F (Command+F on macOS) in either editor to search its original text.
+Enter and Shift+Enter move between matches and wrap. Escape clears that pane's search.
+
+**Show whitespace** starts off. Enable it to reveal spaces, tabs and end-of-line symbols in both panes.
 This display setting leaves comparison results unchanged.
 
-Select **Ignore whitespace** to compare lines without whitespace, including inside
+**Ignore whitespace** starts on. It excludes whitespace within each line, including inside
 string literals. The panel sends those lines to the comparison algorithm while keeping
 the original text and line numbers on screen. Added and removed lines still count.
-Both checkboxes start unchecked and work independently.
+Clear it for a whitespace-sensitive comparison. Both controls work independently.
 
 ```java
 DiffPanel panel = new DiffPanel();

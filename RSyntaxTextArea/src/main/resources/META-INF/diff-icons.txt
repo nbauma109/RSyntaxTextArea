@@ -1,0 +1,9 @@
+The unmodified prev_nav.png and next_nav.png in org/fife/ui/rsyntaxtextarea/diff
+are Eclipse Compare icons distributed under the Eclipse Public License 2.0.
+See META-INF/EPL-2.0.txt for the license.
+
+Source (org.eclipse.compare 3.13.0, icons/full/elcl16)
+https://github.com/eclipse-platform/eclipse.platform/tree/6c1a52712efe389f4578596b14c5ac0311139907/team/bundles/org.eclipse.compare/icons/full/elcl16
+
+These are identical to the navigation icons used by the standalone viewer.
+https://github.com/nbauma109/netbeans-visual-diff-standalone/tree/7518b61e840757447e44796e1b77bc315a04f93c/src/main/resources/de/cismet/custom/visualdiff

@@ -22,6 +22,7 @@ import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Predicate;
+import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
@@ -55,9 +56,11 @@ public class DiffPanel extends JPanel {
 	private final Side right = new Side();
 	private final Comparison split = new Comparison();
 	private final Overview overview = new Overview();
-	private final JButton previous = new JButton("↑ Previous");
-	private final JButton next = new JButton("↓ Next");
-	private final JCheckBox ignoreWhitespace = new JCheckBox("Ignore whitespace");
+	private final JButton previous = new JButton("Previous",
+		new ImageIcon(DiffPanel.class.getResource("prev_nav.png")));
+	private final JButton next = new JButton("Next",
+		new ImageIcon(DiffPanel.class.getResource("next_nav.png")));
+	private final JCheckBox ignoreWhitespace = new JCheckBox("Ignore whitespace", true);
 	private final JLabel status = new JLabel("Select two texts");
 	private DiffAlgorithm algorithm = DEFAULT_ALGORITHM;
 	private SwingWorker<List<Difference>, Void> worker;
@@ -619,6 +622,8 @@ public class DiffPanel extends JPanel {
 
 		private final JLabel heading = new JLabel("", JLabel.CENTER);
 		private final RSyntaxTextArea area = new RSyntaxTextArea();
+		private final DiffSearchBar search = new DiffSearchBar(area);
+		private final List<Object> inlineHighlights = new ArrayList<>();
 		private final RTextScrollPane scroll = new RTextScrollPane(area) {
 			@Override
 			public void doLayout() {
@@ -667,12 +672,14 @@ public class DiffPanel extends JPanel {
 			});
 			add(heading, BorderLayout.NORTH);
 			add(scroll);
+			add(search, BorderLayout.SOUTH);
 		}
 
 
 		void setContent(String text, String style, String title) {
 			String normalized = text.replace("\r\n", "\n").replace('\r', '\n');
 			lines = null;
+			search.clear();
 			heading.setText(title);
 			area.setSyntaxEditingStyle(style);
 			area.setText(normalized);
@@ -730,8 +737,8 @@ public class DiffPanel extends JPanel {
 			if (start < end) {
 				try {
 					int base = area.getLineStartOffset(line);
-					area.getHighlighter().addHighlight(base + start, base + end,
-						new DefaultHighlighter.DefaultHighlightPainter(color));
+					inlineHighlights.add(area.getHighlighter().addHighlight(base + start, base + end,
+						new DefaultHighlighter.DefaultHighlightPainter(color)));
 				} catch (BadLocationException e) {
 					throw new IllegalStateException(e);
 				}
@@ -740,7 +747,9 @@ public class DiffPanel extends JPanel {
 
 
 		void clearHighlights() {
-			area.getHighlighter().removeAllHighlights();
+			// A viewport refresh must leave search marks and selections intact.
+			inlineHighlights.forEach(area.getHighlighter()::removeHighlight);
+			inlineHighlights.clear();
 			area.removeAllLineHighlights();
 			paintedEnd = 0;
 		}

@@ -19,7 +19,9 @@ public interface DiffAlgorithm {
 	 * non-overlapping changes. Every gap, including the prefix and suffix,
 	 * must contain the same number of corresponding matching lines on each side.
 	 * The panel normalizes CRLF and CR to LF and preserves a final empty
-	 * line after a terminator. Empty text has zero lines.
+	 * line after a terminator. Empty text has zero lines. With the panel's
+	 * default Ignore whitespace option enabled, each line has its whitespace
+	 * removed before comparison. Direct calls receive the supplied lines.
 	 *
 	 * @param left Original lines without terminators.
 	 * @param right Revised lines without terminators.

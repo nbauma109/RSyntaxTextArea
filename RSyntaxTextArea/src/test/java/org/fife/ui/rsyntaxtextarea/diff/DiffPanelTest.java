@@ -11,6 +11,9 @@ import java.awt.Container;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Point;
+import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
@@ -20,14 +23,18 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JTextField;
 import javax.swing.JViewport;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.text.BadLocationException;
 
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
+import org.fife.ui.rtextarea.RTextAreaHighlighter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -60,6 +67,79 @@ class DiffPanelTest {
 			assertTrue(panel.isComparing());
 		});
 		assertTrue(ready.await(10, TimeUnit.SECONDS));
+	}
+
+
+	@Test
+	void searchesEachOriginalDocumentIndependently() throws Exception {
+		compare(() -> panel.setLeftAndRight("red apple\nred apple", JAVA, "Original",
+			"blue berry\nblue berry", JAVA, "Revised"));
+		SwingUtilities.invokeAndWait(() -> {
+			List<RSyntaxTextArea> areas = layoutPanel();
+			List<Difference> changes = panel.getDifferences();
+			RSyntaxTextArea left = areas.get(0);
+			RSyntaxTextArea right = areas.get(1);
+			JTextField a = findField(left);
+			JTextField b = findField(right);
+			a.setText("red apple");
+			a.postActionEvent();
+			assertEquals("red apple", left.getSelectedText());
+			assertNull(right.getSelectedText());
+			b.setText("BLUE BERRY");
+			b.postActionEvent();
+			assertEquals("blue berry", right.getSelectedText());
+			assertEquals(2, ((RTextAreaHighlighter)right.getHighlighter()).getMarkAllHighlightCount());
+			press(a, KeyEvent.VK_ENTER, InputEvent.SHIFT_DOWN_MASK);
+			assertEquals(10, left.getSelectionStart());
+			assertEquals(0, right.getSelectionStart());
+			a.postActionEvent();
+			assertEquals(0, left.getSelectionStart());
+			press(a, KeyEvent.VK_ESCAPE, 0);
+			assertEquals("", a.getText());
+			assertEquals(0, ((RTextAreaHighlighter)left.getHighlighter()).getMarkAllHighlightCount());
+			assertEquals("BLUE BERRY", b.getText());
+			assertSame(changes, panel.getDifferences());
+		});
+	}
+
+
+	@Test
+	void keepsSearchMatchesWhenDiffHighlightsRefresh() throws Exception {
+		String before = "match\n" + "shared\n".repeat(150) + "match";
+		compare(() -> panel.setLeftAndRight(before, JAVA, "Original",
+			before.replace("match", "changed"), JAVA, "Revised"));
+		SwingUtilities.invokeAndWait(() -> {
+			RSyntaxTextArea area = layoutPanel().get(0);
+			area.select(0, 5);
+			press(area, KeyEvent.VK_F, RSyntaxTextArea.isOSX() ? InputEvent.META_DOWN_MASK : InputEvent.CTRL_DOWN_MASK);
+			JTextField query = findField(area);
+			assertEquals("match", query.getText());
+			query.postActionEvent();
+			assertEquals(before.length(), area.getSelectionEnd());
+			assertEquals("match", area.getSelectedText());
+			assertTrue(((JViewport)area.getParent()).getViewPosition().y > 0);
+			assertEquals(2, ((RTextAreaHighlighter)area.getHighlighter()).getMarkAllHighlightCount());
+			assertTrue(Arrays.stream(area.getHighlighter().getHighlights())
+				.anyMatch(h -> h.getStartOffset() == before.length() - 5));
+			query.setText("absent");
+			query.postActionEvent();
+			assertEquals(0, ((RTextAreaHighlighter)area.getHighlighter()).getMarkAllHighlightCount());
+		});
+		compare(() -> panel.setLeft("updated", JAVA, "Original"));
+		SwingUtilities.invokeAndWait(() -> assertTrue(findField(layoutPanel().get(0)).getText().isEmpty()));
+	}
+
+
+	private static JTextField findField(RSyntaxTextArea area) {
+		JPanel side = (JPanel)SwingUtilities.getAncestorOfClass(JPanel.class, area);
+		JPanel bar = (JPanel)((BorderLayout)side.getLayout()).getLayoutComponent(BorderLayout.SOUTH);
+		return (JTextField)((BorderLayout)bar.getLayout()).getLayoutComponent(BorderLayout.CENTER);
+	}
+
+
+	private static void press(JComponent component, int key, int modifiers) {
+		Object action = component.getInputMap().get(KeyStroke.getKeyStroke(key, modifiers));
+		component.getActionMap().get(action).actionPerformed(new ActionEvent(component, 0, ""));
 	}
 
 
@@ -177,6 +257,8 @@ class DiffPanelTest {
 			JPanel bar = (JPanel)((BorderLayout)panel.getLayout()).getLayoutComponent(BorderLayout.NORTH);
 			JButton previous = (JButton)bar.getComponent(0);
 			JButton next = (JButton)bar.getComponent(1);
+			assertEquals(16, previous.getIcon().getIconWidth());
+			assertEquals(16, next.getIcon().getIconWidth());
 			assertFalse(previous.isEnabled());
 			assertTrue(next.isEnabled());
 			assertVisible(areas, panel.getDifferences().get(0));
@@ -246,13 +328,10 @@ class DiffPanelTest {
 		String a = "a b\nanchor\n  int x = 1; ";
 		String b = "a\tb\nanchor\nint x=2;";
 		compare(() -> panel.setLeftAndRight(a, JAVA, "Original", b, JAVA, "Revised"));
-		compare(() -> {
-			assertFalse(checkbox("Ignore whitespace").isSelected());
-			assertEquals(2, panel.getDifferences().size());
-			checkbox("Show whitespace").doClick(0);
-			checkbox("Ignore whitespace").doClick(0);
-		});
 		SwingUtilities.invokeAndWait(() -> {
+			assertTrue(checkbox("Ignore whitespace").isSelected());
+			assertFalse(checkbox("Show whitespace").isSelected());
+			checkbox("Show whitespace").doClick(0);
 			assertNull(panel.getFailure());
 			assertEquals(1, panel.getDifferences().size());
 			assertEquals(2, panel.getDifferences().get(0).getLeftStart());
@@ -277,10 +356,7 @@ class DiffPanelTest {
 
 	@Test
 	void ignoringSpacesPreservesLineBreaks() throws Exception {
-		compare(() -> {
-			checkbox("Ignore whitespace").doClick(0);
-			panel.setLeftAndRight("  a b ", JAVA, "Original", "ab", JAVA, "Revised");
-		});
+		compare(() -> panel.setLeftAndRight("  a b ", JAVA, "Original", "ab", JAVA, "Revised"));
 		SwingUtilities.invokeAndWait(() -> {
 			assertNull(panel.getFailure());
 			assertTrue(panel.getDifferences().isEmpty());
@@ -345,7 +421,7 @@ class DiffPanelTest {
 
 	@Test
 	void togglesWhitespaceInBothPanesWithoutRecomparing() throws Exception {
-		compare(() -> panel.setLeftAndRight("a b", JAVA, "Before", "a\tb", JAVA, "After"));
+		compare(() -> panel.setLeftAndRight("a b", JAVA, "Before", "a\tc", JAVA, "After"));
 		SwingUtilities.invokeAndWait(() -> {
 			List<Difference> changes = panel.getDifferences();
 			assertEquals(1, changes.size());
