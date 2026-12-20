@@ -678,13 +678,19 @@ public class DiffPanel extends JPanel {
 					next = firstMatching(d -> marker(bounds, d).y > r.y);
 				}
 				Difference visible = differences.get(next - 1);
-				g.setColor(colorFor(visible));
-				g.fillRect(r.x, r.y, r.width, marker(bounds, visible).height);
+				Color color = colorFor(visible);
+				int height = marker(bounds, visible).height;
+				boolean selected = current >= i && current < next;
+				g.setColor(tint(color, selected ? 130 : 55));
+				g.fillRect(r.x, r.y, r.width, height);
+				g.setColor(selected ? (isDarkEditorBackground() ? color.brighter() : color.darker()) : color);
+				g.drawRect(r.x, r.y, r.width - 1, height - 1);
 				i = next;
 			}
 			if (current >= 0) {
 				Rectangle r = marker(bounds, differences.get(current));
-				g.setColor(getForeground());
+				Color color = colorFor(differences.get(current));
+				g.setColor(isDarkEditorBackground() ? color.brighter() : color.darker());
 				g.drawRect(r.x - 1, r.y - 1, r.width + 1, r.height + 1);
 			}
 		}
