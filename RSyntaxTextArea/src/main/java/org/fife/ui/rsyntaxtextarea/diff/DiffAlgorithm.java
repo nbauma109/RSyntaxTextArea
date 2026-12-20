@@ -16,7 +16,8 @@ public interface DiffAlgorithm {
 
 	/**
 	 * Compares two sequences without modifying them. Return ordered,
-	 * non-overlapping changes. Gaps represent pairs of matching lines.
+	 * non-overlapping changes. Every gap, including the prefix and suffix,
+	 * must contain the same number of corresponding matching lines on each side.
 	 * The panel normalizes CRLF and CR to LF and preserves a final empty
 	 * line after a terminator. Empty text has zero lines.
 	 *

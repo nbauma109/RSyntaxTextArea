@@ -10,7 +10,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
-import java.util.stream.IntStream;
 
 
 /**
@@ -21,14 +20,34 @@ public final class MyersDiffAlgorithm implements DiffAlgorithm {
 
 	@Override
 	public List<Difference> compare(List<String> left, List<String> right) {
+		checkCancelled();
 		return new Search(List.copyOf(left), List.copyOf(right)).run();
 	}
 
 
 	// Omit lines that cannot match anywhere, especially for unrelated files.
 	private static int[] candidates(List<String> lines, List<String> other) {
-		Set<String> possible = new HashSet<>(other);
-		return IntStream.range(0, lines.size()).filter(i -> possible.contains(lines.get(i))).toArray();
+		Set<String> possible = new HashSet<>();
+		for (String line : other) {
+			checkCancelled();
+			possible.add(line);
+		}
+		int[] matches = new int[lines.size()];
+		int count = 0;
+		for (int i = 0; i < lines.size(); i++) {
+			checkCancelled();
+			if (possible.contains(lines.get(i))) {
+				matches[count++] = i;
+			}
+		}
+		return count == matches.length ? matches : Arrays.copyOf(matches, count);
+	}
+
+
+	private static void checkCancelled() {
+		if (Thread.currentThread().isInterrupted()) {
+			throw new CancellationException();
+		}
 	}
 
 
@@ -73,6 +92,7 @@ public final class MyersDiffAlgorithm implements DiffAlgorithm {
 
 
 		private boolean equal(int x, int y) {
+			checkCancelled();
 			return left.get(a[x]).equals(right.get(b[y]));
 		}
 
@@ -93,6 +113,7 @@ public final class MyersDiffAlgorithm implements DiffAlgorithm {
 				match(middle[0], endX, middle[1], endY);
 			}
 			for (int i = 0; i < suffix; i++) {
+				checkCancelled();
 				accept(a[endX + i], b[endY + i]);
 			}
 		}
@@ -110,9 +131,7 @@ public final class MyersDiffAlgorithm implements DiffAlgorithm {
 			forward[offset + 1] = 0;
 			backward[offset + 1] = 0;
 			for (int d = 0; d <= limit; d++) {
-				if (Thread.currentThread().isInterrupted()) {
-					throw new CancellationException();
-				}
+				checkCancelled();
 				for (int pass = 0; pass < 2; pass++) {
 					boolean reverse = pass == 1;
 					int[] current = reverse ? backward : forward;

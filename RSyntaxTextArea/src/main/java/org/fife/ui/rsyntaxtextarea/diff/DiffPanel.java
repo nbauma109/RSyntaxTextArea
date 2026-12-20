@@ -19,6 +19,7 @@ import javax.swing.text.BadLocationException;
 import javax.swing.text.DefaultHighlighter;
 
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
+import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
 import org.fife.ui.rtextarea.RTextScrollPane;
 
 
@@ -29,6 +30,7 @@ import org.fife.ui.rtextarea.RTextScrollPane;
  */
 public class DiffPanel extends JPanel {
 
+	private static final DiffAlgorithm DEFAULT_ALGORITHM = new MyersDiffAlgorithm();
 	private static final Color INSERTED = new Color(0x5545c685, true);
 	private static final Color DELETED = new Color(0x55ed5353, true);
 	private static final Color CHANGED = new Color(0x55ffbf00, true);
@@ -39,7 +41,7 @@ public class DiffPanel extends JPanel {
 	private final JButton previous = new JButton("Previous");
 	private final JButton next = new JButton("Next");
 	private final JLabel status = new JLabel("Select two texts");
-	private DiffAlgorithm algorithm = new MyersDiffAlgorithm();
+	private DiffAlgorithm algorithm = DEFAULT_ALGORITHM;
 	private SwingWorker<List<Difference>, Void> worker;
 	private List<Difference> differences = List.of();
 	private int current = -1;
@@ -49,6 +51,8 @@ public class DiffPanel extends JPanel {
 
 	/**
 	 * Creates an empty comparison using {@link MyersDiffAlgorithm}.
+	 * When both panes use XML syntax, the default comparison prefers
+	 * whole elements for otherwise equivalent insertions and deletions.
 	 */
 	public DiffPanel() {
 		super(new BorderLayout());
@@ -71,6 +75,7 @@ public class DiffPanel extends JPanel {
 
 	/**
 	 * Replaces the comparison strategy and recomputes any current comparison.
+	 * The panel displays the supplied strategy's ranges without adjustment.
 	 *
 	 * @param algorithm Line comparison strategy.
 	 */
@@ -195,11 +200,17 @@ public class DiffPanel extends JPanel {
 			return;
 		}
 		DiffAlgorithm strategy = algorithm;
+		boolean alignXml = strategy == DEFAULT_ALGORITHM &&
+			SyntaxConstants.SYNTAX_STYLE_XML.equals(left.area.getSyntaxEditingStyle()) &&
+			SyntaxConstants.SYNTAX_STYLE_XML.equals(right.area.getSyntaxEditingStyle());
 		status.setText("Comparing…");
 		worker = new SwingWorker<>() {
 			@Override
 			protected List<Difference> doInBackground() {
 				List<Difference> result = List.copyOf(strategy.compare(a, b));
+				if (alignXml) {
+					result = XmlDiffAlignment.align(a, b, result);
+				}
 				validateRanges(result, a.size(), b.size());
 				return result;
 			}

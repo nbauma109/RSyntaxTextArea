@@ -54,6 +54,95 @@ class DiffPanelTest {
 
 
 	@Test
+	void alignsXmlUsingCurrentStylesAndHonorsCustomStrategies() throws Exception {
+		String xml = SyntaxConstants.SYNTAX_STYLE_XML;
+		String before = "<root>\n<item>\nold\n</item>\n</root>";
+		String after = before.replace("old", "new\n</item>\n<item>\nold");
+		compare(() -> panel.setLeftAndRight(before, JAVA, "a.xml", after, xml, "b.xml"));
+		assertInsertion(2);
+		compare(() -> panel.setLeft(before, xml, "Original"));
+		assertInsertion(1);
+		compare(() -> panel.setDiffAlgorithm(new MyersDiffAlgorithm()));
+		assertInsertion(2);
+	}
+
+
+	private void assertInsertion(int start) throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+			assertNull(panel.getFailure());
+			assertEquals(1, panel.getDifferences().size());
+			Difference d = panel.getDifferences().get(0);
+			assertEquals(start, d.getLeftStart());
+			assertEquals(start, d.getLeftEnd());
+			assertEquals(start, d.getRightStart());
+			assertEquals(start + 3, d.getRightEnd());
+		});
+	}
+
+
+	@Test
+	void keepsDependencyInsertionsAndDeletionsWhole() {
+		for (String indent : List.of("", "    ")) {
+			List<String> before = List.of("<project>", "<dependencies>", "<dependency>",
+				indent + "<groupId>example</groupId>", indent + "<artifactId>a</artifactId>",
+				indent + "<version>1</version>", "</dependency>", "<dependency>",
+				indent + "<groupId>example</groupId>", indent + "<artifactId>c</artifactId>",
+				indent + "<version>1</version>", "</dependency>", "</dependencies>", "</project>");
+			for (int start : List.of(2, 7, 12)) {
+				List<String> after = new ArrayList<>(before);
+				after.addAll(start, List.of("<dependency>", indent + "<groupId>example</groupId>",
+					indent + "<artifactId>b</artifactId>", indent + "<version>1</version>", "</dependency>"));
+				checkXmlEdit(before, after, start, start, start + 5);
+				checkXmlEdit(after, before, start, start + 5, start);
+			}
+		}
+	}
+
+
+	@Test
+	void ignoresApparentElementsInsideCommentsAndCdata() {
+		for (String marker : List.of("<!--", "<![CDATA[")) {
+			String close = "<!--".equals(marker) ? "-->" : "]]>";
+			List<String> before = List.of(marker, "<item>", "a", "</item>", close);
+			List<String> after = List.of(marker, "<item>", "b", "</item>", "<item>", "a", "</item>", close);
+			checkXmlEdit(before, after, 2, 2, 5);
+		}
+	}
+
+
+	@Test
+	void preservesUnchangedGapsBetweenXmlEdits() {
+		List<String> left = List.of("<root>", "<item>", "a", "</item>", "<other/>",
+			"<item>", "c", "</item>", "</root>");
+		List<String> right = List.of("<root>", "<item>", "b", "</item>", "<item>", "a", "</item>",
+			"<other/>", "<item>", "d", "</item>", "<item>", "c", "</item>", "</root>");
+		List<Difference> changes = XmlDiffAlignment.align(left, right, new MyersDiffAlgorithm().compare(left, right));
+		assertEquals(2, changes.size());
+		assertEquals(1, changes.get(0).getRightStart());
+		assertEquals(8, changes.get(1).getRightStart());
+		List<String> restored = new ArrayList<>(right);
+		for (int i = changes.size() - 1; i >= 0; i--) {
+			Difference d = changes.get(i);
+			restored.subList(d.getRightStart(), d.getRightEnd()).clear();
+		}
+		assertEquals(left, restored);
+	}
+
+
+	private static void checkXmlEdit(List<String> left, List<String> right, int start, int leftEnd, int rightEnd) {
+		List<Difference> raw = new MyersDiffAlgorithm().compare(left, right);
+		List<Difference> aligned = XmlDiffAlignment.align(left, right, raw);
+		assertEquals(1, aligned.size());
+		Difference d = aligned.get(0);
+		assertEquals(start, d.getLeftStart());
+		assertEquals(start, d.getRightStart());
+		assertEquals(leftEnd, d.getLeftEnd());
+		assertEquals(rightEnd, d.getRightEnd());
+		assertEquals(left.subList(leftEnd, left.size()), right.subList(rightEnd, right.size()));
+	}
+
+
+	@Test
 	void navigatesChangesInOriginalCoordinates() throws Exception {
 		compare(() -> {
 			panel.setLeft("a\r\nb\rc", JAVA, "Original");

@@ -39,6 +39,10 @@ It compares in the background. Listen for the `comparing` property becoming fals
 check `getFailure()` and read `getDifferences()` or call `selectDifference(index)`.
 
 The default `MyersDiffAlgorithm` minimizes line insertions and deletions using linear space.
+When both panes use `SyntaxConstants.SYNTAX_STYLE_XML`, the panel prefers whole XML
+elements for equally short multiline insertions and deletions. This uses the existing XML
+tokenizer and preserves the original text. Custom strategies control their own boundaries.
+
 Use the `DiffAlgorithm` functional interface to install another strategy at any time.
 For example, to ignore trailing whitespace while preserving line coordinates:
 
@@ -50,8 +54,9 @@ panel.setDiffAlgorithm((left, right) -> exact.compare(
 ```
 
 Providers return ordered `Difference` objects with zero-based, end-exclusive ranges
-in both inputs. An empty range marks the insertion point on that side. The two gaps
-between successive changes must contain the same number of matching lines.
+in both inputs. An empty range marks the insertion point on that side. Every gap, including
+the prefix before the first change and the suffix after the last, must contain the same
+number of corresponding matching lines on each side.
 Providers can also be called directly without Swing.
 
 # Building

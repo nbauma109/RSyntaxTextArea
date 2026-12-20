@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.CancellationException;
 
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -28,18 +29,23 @@ class MyersDiffAlgorithmTest {
 			int alphabet = 1 + random.nextInt(16);
 			List<String> a = lines(random, alphabet);
 			List<String> b = lines(random, alphabet);
-			int x = 0;
-			int y = 0;
-			int edits = 0;
-			for (Difference d : algorithm.compare(a, b)) {
-				assertEquals(a.subList(x, d.getLeftStart()), b.subList(y, d.getRightStart()));
-				x = d.getLeftEnd();
-				y = d.getRightEnd();
-				edits += x - d.getLeftStart() + y - d.getRightStart();
-			}
-			assertEquals(a.subList(x, a.size()), b.subList(y, b.size()));
-			assertEquals(distance(a, b), edits);
+			assertEquals(distance(a, b), checkScript(a, b));
 		}
+	}
+
+
+	private int checkScript(List<String> a, List<String> b) {
+		int x = 0;
+		int y = 0;
+		int edits = 0;
+		for (Difference d : algorithm.compare(a, b)) {
+			assertEquals(a.subList(x, d.getLeftStart()), b.subList(y, d.getRightStart()));
+			x = d.getLeftEnd();
+			y = d.getRightEnd();
+			edits += x - d.getLeftStart() + y - d.getRightStart();
+		}
+		assertEquals(a.subList(x, a.size()), b.subList(y, b.size()));
+		return edits;
 	}
 
 
@@ -90,8 +96,19 @@ class MyersDiffAlgorithmTest {
 		List<String> a = new ArrayList<>(Collections.nCopies(100000, "a"));
 		a.add("b");
 		List<String> b = List.of("b", "a");
-		for (List<Difference> changes : List.of(algorithm.compare(a, b), algorithm.compare(b, a))) {
-			assertEquals(2, changes.size());
+		// The opposite ordering permits exactly one shared line.
+		assertEquals(a.size() + b.size() - 2, checkScript(a, b));
+		assertEquals(a.size() + b.size() - 2, checkScript(b, a));
+	}
+
+
+	@Test
+	void respectsCancellationOnMatchingInputs() {
+		Thread.currentThread().interrupt();
+		try {
+			assertThrows(CancellationException.class, () -> algorithm.compare(List.of("a"), List.of("a")));
+		} finally {
+			Thread.interrupted();
 		}
 	}
 
