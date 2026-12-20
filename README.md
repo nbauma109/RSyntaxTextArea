@@ -114,6 +114,11 @@ UIManager.put("DiffPanel.nextDifferenceKeyStroke", "F7");
 | Find next match | `DiffPanel.findNextKeyStroke` | `Enter` |
 | Find previous match | `DiffPanel.findPreviousKeyStroke` | `Shift+Enter` |
 | Close search | `DiffPanel.closeSearchKeyStroke` | `Escape` |
+| Regular expression | `DiffPanel.regexKeyStroke` | Unbound |
+| Match case | `DiffPanel.matchCaseKeyStroke` | Unbound |
+| Match whole word | `DiffPanel.wholeWordKeyStroke` | Unbound |
+| Wrap around | `DiffPanel.wrapKeyStroke` | Unbound |
+| Highlight all | `DiffPanel.highlightAllKeyStroke` | Unbound |
 | Previous difference | `DiffPanel.previousDifferenceKeyStroke` | Unbound |
 | Next difference | `DiffPanel.nextDifferenceKeyStroke` | Unbound |
 

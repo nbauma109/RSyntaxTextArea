@@ -29,6 +29,11 @@ enum DiffKeyBinding {
 	FIND_PREVIOUS("findPrevious", "diffPanel.findPrevious",
 		KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, InputEvent.SHIFT_DOWN_MASK)),
 	CLOSE_SEARCH("closeSearch", "diffPanel.closeSearch", KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0)),
+	REGEX("regex", "diffPanel.regex", null),
+	MATCH_CASE("matchCase", "diffPanel.matchCase", null),
+	WHOLE_WORD("wholeWord", "diffPanel.wholeWord", null),
+	WRAP("wrap", "diffPanel.wrap", null),
+	HIGHLIGHT_ALL("highlightAll", "diffPanel.highlightAll", null),
 	PREVIOUS_DIFFERENCE("previousDifference", "diffPanel.previousDifference", null),
 	NEXT_DIFFERENCE("nextDifference", "diffPanel.nextDifference", null);
 

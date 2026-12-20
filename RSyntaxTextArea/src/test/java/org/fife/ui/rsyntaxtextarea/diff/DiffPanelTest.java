@@ -258,6 +258,11 @@ class DiffPanelTest {
 			"DiffPanel.findNextKeyStroke",
 			"DiffPanel.findPreviousKeyStroke",
 			"DiffPanel.closeSearchKeyStroke",
+			"DiffPanel.regexKeyStroke",
+			"DiffPanel.matchCaseKeyStroke",
+			"DiffPanel.wholeWordKeyStroke",
+			"DiffPanel.wrapKeyStroke",
+			"DiffPanel.highlightAllKeyStroke",
 			"DiffPanel.previousDifferenceKeyStroke",
 			"DiffPanel.nextDifferenceKeyStroke"
 		};
@@ -273,6 +278,11 @@ class DiffPanelTest {
 			UIManager.put("DiffPanel.findNextKeyStroke", "F3");
 			UIManager.put("DiffPanel.findPreviousKeyStroke", "shift F3");
 			UIManager.put("DiffPanel.closeSearchKeyStroke", "not a keystroke");
+			UIManager.put("DiffPanel.regexKeyStroke", "alt R");
+			UIManager.put("DiffPanel.matchCaseKeyStroke", "alt C");
+			UIManager.put("DiffPanel.wholeWordKeyStroke", "alt W");
+			UIManager.put("DiffPanel.wrapKeyStroke", "alt P");
+			UIManager.put("DiffPanel.highlightAllKeyStroke", "alt H");
 			UIManager.put("DiffPanel.nextDifferenceKeyStroke", customNextDiff);
 			UIManager.put("DiffPanel.previousDifferenceKeyStroke", "shift F7");
 
@@ -299,6 +309,24 @@ class DiffPanelTest {
 				assertEquals("diffPanel.closeSearch",
 					bar.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
 						.get(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0)));
+
+				Map<String, String[]> toggles = Map.of(
+					"alt R", new String[] { "diffPanel.regex", "Regular expression" },
+					"alt C", new String[] { "diffPanel.matchCase", "Match case" },
+					"alt W", new String[] { "diffPanel.wholeWord", "Match whole word" },
+					"alt P", new String[] { "diffPanel.wrap", "Wrap around" },
+					"alt H", new String[] { "diffPanel.highlightAll", "Highlight all" });
+				toggles.forEach((stroke, spec) -> {
+					Object actionKey = bar.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
+						.get(KeyStroke.getKeyStroke(stroke));
+					assertEquals(spec[0], actionKey);
+					AbstractButton toggle = control(area, spec[1]);
+					boolean before = toggle.isSelected();
+					bar.getActionMap().get(actionKey).actionPerformed(new ActionEvent(bar, 0, ""));
+					assertNotEquals(before, toggle.isSelected(), spec[1]);
+					bar.getActionMap().get(actionKey).actionPerformed(new ActionEvent(bar, 0, ""));
+					assertEquals(before, toggle.isSelected(), spec[1]);
+				});
 
 				query.setText("a");
 				query.getActionMap().get("diffPanel.findNext").actionPerformed(new ActionEvent(query, 0, ""));
