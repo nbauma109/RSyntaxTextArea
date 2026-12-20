@@ -150,6 +150,8 @@ public class DiffPanel extends JPanel {
 		Objects.requireNonNull(font);
 		left.area.setFont(font);
 		right.area.setFont(font);
+		left.scroll.getGutter().setLineNumberFont(font);
+		right.scroll.getGutter().setLineNumberFont(font);
 		refreshAppearance();
 	}
 
@@ -463,11 +465,12 @@ public class DiffPanel extends JPanel {
 			endA -= length;
 			endB -= length;
 		}
+		Color emphasis = tint(CHANGED, isDarkEditorBackground() ? 130 : 95);
 		if (side == left) {
-			left.emphasize(x, start[0], endA, tint(DELETED, isDarkEditorBackground() ? 120 : 95));
+			left.emphasize(x, start[0], endA, emphasis);
 		}
 		else {
-			right.emphasize(y, start[1], endB, tint(INSERTED, isDarkEditorBackground() ? 120 : 95));
+			right.emphasize(y, start[1], endB, emphasis);
 		}
 	}
 
