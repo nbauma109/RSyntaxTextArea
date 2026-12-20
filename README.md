@@ -18,6 +18,42 @@ SNAPSHOT builds of the in-development, unreleased version are hosted on [Sonatyp
 Please see [the wiki](https://github.com/bobbylight/RSyntaxTextArea/wiki)
 for an overview of features and a deep-dive into the code!
 
+## Comparing text side by side
+
+Use `org.fife.ui.rsyntaxtextarea.diff.DiffPanel` on the Swing event dispatch thread.
+Each read-only pane has its own title, line numbers and syntax style. Green marks additions,
+red marks deletions, amber marks replacements and blue marks the current location.
+Single-line replacements also mark the differing span within each line.
+Scrolling follows corresponding lines without inserting padding into the text.
+
+```java
+DiffPanel panel = new DiffPanel();
+panel.setLeftAndRight(before, SyntaxConstants.SYNTAX_STYLE_JAVA, "Before",
+                      after, SyntaxConstants.SYNTAX_STYLE_JAVA, "After");
+frame.add(panel);
+```
+
+You can also call `setLeft` and `setRight` separately. Empty and whitespace-only inputs
+are valid. The panel normalizes line endings and treats a missing final newline as a change.
+It compares in the background. Listen for the `comparing` property becoming false, then
+check `getFailure()` and read `getDifferences()` or call `selectDifference(index)`.
+
+The default `MyersDiffAlgorithm` minimizes line insertions and deletions using linear space.
+Use the `DiffAlgorithm` functional interface to install another strategy at any time.
+For example, to ignore trailing whitespace while preserving line coordinates:
+
+```java
+DiffAlgorithm exact = new MyersDiffAlgorithm();
+panel.setDiffAlgorithm((left, right) -> exact.compare(
+    left.stream().map(String::stripTrailing).collect(Collectors.toList()),
+    right.stream().map(String::stripTrailing).collect(Collectors.toList())));
+```
+
+Providers return ordered `Difference` objects with zero-based, end-exclusive ranges
+in both inputs. An empty range marks the insertion point on that side. The two gaps
+between successive changes must contain the same number of matching lines.
+Providers can also be called directly without Swing.
+
 # Building
 
 RSyntaxTextArea uses [Gradle](http://gradle.org/) to build.  To compile, run
