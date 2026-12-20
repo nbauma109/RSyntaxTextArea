@@ -116,6 +116,50 @@ class SearchEngineTest {
 
 
 	@Test
+	void testBackwardWrapIncludesLastCharacter() {
+		textArea.setText("x");
+		textArea.setCaretPosition(0);
+		SearchContext context = new SearchContext("x");
+		context.setSearchForward(false);
+		context.setSearchWrap(true);
+		context.setMarkAll(true);
+		assertTrue(findImpl(context));
+		assertTrue(result.isWrapped());
+		assertSelected("x", 0, true);
+		assertEquals(1, result.getMarkedCount());
+		assertEquals(1, ((RTextAreaHighlighter)textArea.getHighlighter()).getMarkAllHighlightCount());
+	}
+
+
+	@Test
+	void testMarkAllPreservesRegexEscapes() {
+		textArea.setText("Cat dog");
+		SearchContext context = new SearchContext("\\S+", false);
+		context.setRegularExpression(true);
+		context.setMarkAll(true);
+		assertEquals(2, SearchEngine.markAll(textArea, context).getMarkedCount());
+	}
+
+
+	@Test
+	void testWholeWordRegexAlternatives() {
+		textArea.setText("catapult hotdog cat dog");
+		textArea.setCaretPosition(0);
+		SearchContext context = new SearchContext("cat|dog", true);
+		context.setRegularExpression(true);
+		context.setWholeWord(true);
+		context.setMarkAll(true);
+		assertTrue(findImpl(context));
+		assertSelected("cat", 16, true);
+		assertEquals(2, result.getMarkedCount());
+		context.setSearchFor("\\Qcat");
+		assertEquals(1, SearchEngine.markAll(textArea, context).getMarkedCount());
+		context.setSearchFor("(?x)dog # standalone");
+		assertEquals(1, SearchEngine.markAll(textArea, context).getMarkedCount());
+	}
+
+
+	@Test
 	void testDeletingMarkedMatchKeepsOtherHighlights() {
 		textArea.setText("left needle tail\nright needle");
 		textArea.setCaretPosition(0);

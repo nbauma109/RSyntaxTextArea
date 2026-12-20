@@ -113,7 +113,7 @@ public final class SearchEngine {
 			if (forward) {
 				start = 0;
 			} else {
-				start = textArea.getDocument().getLength() - 1;
+				start = textArea.getDocument().getLength();
 			}
 
 			findIn = getFindInText(textArea, start, forward);
@@ -122,11 +122,6 @@ public final class SearchEngine {
 				SearchResult emptyResult = new SearchResult();
 				emptyResult.setWrapped(true);
 				return emptyResult;
-			}
-
-			if (doMarkAll) {
-				markAllCount = markAllImpl((RTextArea) textArea, context).
-					getMarkedCount();
 			}
 
 			result = SearchEngine.findImpl(findIn, context);
@@ -432,16 +427,12 @@ public final class SearchEngine {
 							boolean matchCase, boolean wholeWord,
 							String replaceStr) {
 
-		if (wholeWord) {
-			regEx = "\\b" + regEx + "\\b";
-		}
-
 		// Make a pattern that takes into account whether to match case.
 		int flags = Pattern.MULTILINE; // '^' and '$' are done per line.
 		flags = RSyntaxUtilities.getPatternFlags(matchCase, flags);
 		Pattern pattern;
 		try {
-			pattern = Pattern.compile(regEx, flags);
+			pattern = wholeWord ? wholeWordPattern(regEx, flags) : Pattern.compile(regEx, flags);
 		} catch (PatternSyntaxException pse) {
 			return null; // e.g. a "mark all" request with incomplete regex
 		}
@@ -472,6 +463,25 @@ public final class SearchEngine {
 
 		return null; // No match found
 
+	}
+
+
+	// Group alternatives without changing capture numbers. Validate the original
+	// first so an unmatched parenthesis cannot pair with one we add.
+	private static Pattern wholeWordPattern(String regex, int flags) {
+		Pattern.compile(regex, flags);
+		String prefix = "\\b(?:" + regex;
+		try {
+			return Pattern.compile(prefix + ")\\b", flags);
+		} catch (PatternSyntaxException e) {
+			// A trailing \Q quote or a COMMENTS-mode line comment can consume
+			// the closing group. Terminate it explicitly before the boundary.
+			try {
+				return Pattern.compile(prefix + "\\E)\\b", flags);
+			} catch (PatternSyntaxException comment) {
+				return Pattern.compile(prefix + "\n)\\b", flags);
+			}
+		}
 	}
 
 
@@ -715,7 +725,8 @@ public final class SearchEngine {
 			// while doing a case-insensitive search.  Go ahead and normalize
 			// case just once, so that toLowerCase() isn't done for toMark and
 			// findIn for each match found.
-			if (!context.getMatchCase()) {
+			// Lowercasing a regex can change its meaning, e.g. \S becomes \s.
+			if (!context.getMatchCase() && !context.isRegularExpression()) {
 				context.setMatchCase(true);
 				context.setSearchFor(toMark.toLowerCase());
 				findIn = findIn.toLowerCase();

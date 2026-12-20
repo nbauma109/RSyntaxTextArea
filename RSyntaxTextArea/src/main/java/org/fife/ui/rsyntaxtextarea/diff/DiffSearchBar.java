@@ -168,36 +168,13 @@ final class DiffSearchBar extends JPanel {
 				result.setText("Invalid regex");
 				return null;
 			}
-			// Preserve case-sensitive escapes such as \S when mark-all normalizes text.
-			if (!matchCase.isSelected()) {
-				text = "(?iu)" + text;
-			}
-			if (wholeWord.isSelected()) {
-				text = groupForWordBoundaries(text);
-			}
 		}
-		SearchContext context = new SearchContext(text, regex.isSelected() || matchCase.isSelected());
+		SearchContext context = new SearchContext(text, matchCase.isSelected());
 		context.setRegularExpression(regex.isSelected());
 		context.setWholeWord(wholeWord.isSelected());
+		context.setSearchWrap(wrap.isSelected());
 		context.setMarkAll(highlight.isSelected());
 		return context;
-	}
-
-
-	// SearchEngine adds a boundary at each end. Group alternatives so both
-	// boundaries apply to every branch, even for patterns ending in a quote or comment.
-	private static String groupForWordBoundaries(String regex) {
-		String group = "(?:" + regex;
-		try {
-			return Pattern.compile(group + ")").pattern();
-		} catch (PatternSyntaxException e) {
-			// A valid expression can consume the closing parenthesis with \Q or (?x) #.
-			try {
-				return Pattern.compile(group + "\\E)").pattern();
-			} catch (PatternSyntaxException comment) {
-				return group + "\n)";
-			}
-		}
 	}
 
 
@@ -208,17 +185,6 @@ final class DiffSearchBar extends JPanel {
 		}
 		context.setSearchForward(forward);
 		SearchResult match = SearchEngine.find(area, context);
-		if (!match.wasFound() && wrap.isSelected() && (!context.getMarkAll() || match.getMarkedCount() > 0)) {
-			// Include the final character on backward wrap, even with highlighting disabled.
-			int mark = area.getCaret().getMark();
-			int dot = area.getCaretPosition();
-			area.setCaretPosition(forward ? 0 : area.getDocument().getLength());
-			match = SearchEngine.find(area, context);
-			if (!match.wasFound()) {
-				area.setCaretPosition(mark);
-				area.moveCaretPosition(dot);
-			}
-		}
 		if (!match.wasFound()) {
 			result.setText(match.getMarkedCount() > 0 ? "No more" : "No match");
 		}
