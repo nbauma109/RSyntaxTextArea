@@ -442,38 +442,80 @@ public class DiffPanel extends JPanel {
 	}
 
 
-	// Emphasize the differing span without splitting a surrogate pair.
+	// Tokenize a line into words, whitespace runs (when not ignored), and single
+	// punctuation chars so Myers diff can align shared tokens inside modified lines.
+	private List<int[]> tokenizeLine(String line) {
+		boolean skipWhitespace = ignoreWhitespace.isSelected();
+		List<int[]> spans = new ArrayList<>();
+		int i = 0;
+		while (i < line.length()) {
+			int cp = line.codePointAt(i);
+			int len = Character.charCount(cp);
+			if (Character.isLetterOrDigit(cp) || cp == '_') {
+				int start = i;
+				i += len;
+				while (i < line.length()) {
+					int next = line.codePointAt(i);
+					if (!Character.isLetterOrDigit(next) && next != '_') {
+						break;
+					}
+					i += Character.charCount(next);
+				}
+				spans.add(new int[] {start, i});
+			}
+			else if (Character.isWhitespace(cp)) {
+				int start = i;
+				i += len;
+				while (i < line.length()) {
+					int next = line.codePointAt(i);
+					if (!Character.isWhitespace(next)) {
+						break;
+					}
+					i += Character.charCount(next);
+				}
+				if (!skipWhitespace) {
+					spans.add(new int[] {start, i});
+				}
+			}
+			else {
+				spans.add(new int[] {i, i + len});
+				i += len;
+			}
+		}
+		return spans;
+	}
+
+
+	private static List<String> sliceTokens(String line, List<int[]> spans) {
+		List<String> tokens = new ArrayList<>(spans.size());
+		for (int[] span : spans) {
+			tokens.add(line.substring(span[0], span[1]));
+		}
+		return tokens;
+	}
+
+
+	// Emphasize differing tokens inside a paired replacement line using the
+	// same Myers diff algorithm, matching insertion/deletion/update colors.
 	private void highlightReplacement(Side side, int x, int y) {
 		String a = left.lines.get(x);
 		String b = right.lines.get(y);
-		int[] start = prefixEnds(a, b);
-		int endA = a.length();
-		int endB = b.length();
-		while (true) {
-			if (ignoreWhitespace.isSelected()) {
-				while (endA > start[0] && Character.isWhitespace(a.charAt(endA - 1))) {
-					endA--;
-				}
-				while (endB > start[1] && Character.isWhitespace(b.charAt(endB - 1))) {
-					endB--;
-				}
-			}
-			if (endA == start[0] || endB == start[1] || a.codePointBefore(endA) != b.codePointBefore(endB)) {
-				break;
-			}
-			int length = Character.charCount(a.codePointBefore(endA));
-			endA -= length;
-			endB -= length;
+		List<int[]> spansA = tokenizeLine(a);
+		List<int[]> spansB = tokenizeLine(b);
+		List<Difference> inline = DEFAULT_ALGORITHM.compare(sliceTokens(a, spansA), sliceTokens(b, spansB));
+		if (inline.isEmpty()) {
+			return;
 		}
-		boolean leftEmpty = start[0] >= endA;
-		boolean rightEmpty = start[1] >= endB;
-		Color accent = leftEmpty ? INSERTED : (rightEmpty ? DELETED : CHANGED);
-		Color emphasis = tint(accent, isDarkEditorBackground() ? 130 : 95);
-		if (side == left) {
-			left.emphasize(x, start[0], endA, emphasis);
-		}
-		else {
-			right.emphasize(y, start[1], endB, emphasis);
+		int alpha = isDarkEditorBackground() ? 130 : 95;
+		for (Difference d : inline) {
+			Color accent = colorFor(d);
+			Color emphasis = tint(accent, alpha);
+			if (side == left && d.getLeftStart() < d.getLeftEnd()) {
+				left.emphasize(x, spansA.get(d.getLeftStart())[0], spansA.get(d.getLeftEnd() - 1)[1], emphasis);
+			}
+			else if (side == right && d.getRightStart() < d.getRightEnd()) {
+				right.emphasize(y, spansB.get(d.getRightStart())[0], spansB.get(d.getRightEnd() - 1)[1], emphasis);
+			}
 		}
 	}
 
