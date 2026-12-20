@@ -16,6 +16,8 @@ import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Path2D;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -31,11 +33,13 @@ import javax.swing.JSplitPane;
 import javax.swing.JViewport;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
+import javax.swing.UIManager;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.DefaultHighlighter;
 
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
+import org.fife.ui.rsyntaxtextarea.Theme;
 import org.fife.ui.rtextarea.RTextScrollPane;
 
 
@@ -66,6 +70,7 @@ public class DiffPanel extends JPanel {
 	private boolean syncing;
 	private Side lastScrolled = left;
 	private Throwable failure;
+	private Boolean appliedDark;
 
 
 	/**
@@ -106,6 +111,7 @@ public class DiffPanel extends JPanel {
 				selectDifference(current + 1);
 			}
 		});
+		applyTheme();
 	}
 
 
@@ -117,7 +123,66 @@ public class DiffPanel extends JPanel {
 			DiffKeyBinding.NEXT_DIFFERENCE.refresh(this, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
 			left.refreshShortcuts();
 			right.refreshShortcuts();
+			applyTheme();
+			left.paintedEnd = 0;
+			right.paintedEnd = 0;
+			left.updateHighlights();
+			right.updateHighlights();
+			split.repaint();
+			overview.repaint();
 		}
+	}
+
+
+	private void applyTheme() {
+		boolean dark = isDarkLookAndFeel();
+		if (Boolean.valueOf(dark).equals(appliedDark)) {
+			return;
+		}
+		appliedDark = dark;
+		String resource = dark ?
+			"/org/fife/ui/rsyntaxtextarea/themes/dark.xml" :
+			"/org/fife/ui/rsyntaxtextarea/themes/default.xml";
+		try (InputStream in = DiffPanel.class.getResourceAsStream(resource)) {
+			if (in != null) {
+				Theme theme = Theme.load(in);
+				theme.apply(left.area);
+				theme.apply(right.area);
+				left.area.setHighlightCurrentLine(false);
+				right.area.setHighlightCurrentLine(false);
+			}
+		} catch (IOException ignored) {
+			// Fall back to existing editor colors if the theme cannot be loaded.
+		}
+	}
+
+
+	private static boolean isDarkLookAndFeel() {
+		Color bg = UIManager.getColor("Panel.background");
+		if (bg == null) {
+			return false;
+		}
+		double luminance = 0.2126 * bg.getRed() + 0.7152 * bg.getGreen() + 0.0722 * bg.getBlue();
+		return luminance < 128;
+	}
+
+
+	private static Color resolveColor(String key, Color fallback) {
+		Color custom = UIManager.getColor(key);
+		return custom != null ? custom : fallback;
+	}
+
+
+	private static Color backgroundFor(Difference d) {
+		boolean dark = isDarkLookAndFeel();
+		int alpha = dark ? 75 : 45;
+		if (d.getLeftStart() == d.getLeftEnd()) {
+			return resolveColor("DiffPanel.addedBackground", tint(colorFor(d), alpha));
+		}
+		if (d.getRightStart() == d.getRightEnd()) {
+			return resolveColor("DiffPanel.deletedBackground", tint(colorFor(d), alpha));
+		}
+		return resolveColor("DiffPanel.changedBackground", tint(colorFor(d), alpha));
 	}
 
 
@@ -477,9 +542,11 @@ public class DiffPanel extends JPanel {
 
 	private static Color colorFor(Difference d) {
 		if (d.getLeftStart() == d.getLeftEnd()) {
-			return INSERTED;
+			return resolveColor("DiffPanel.addedColor", INSERTED);
 		}
-		return d.getRightStart() == d.getRightEnd() ? DELETED : CHANGED;
+		return d.getRightStart() == d.getRightEnd() ?
+			resolveColor("DiffPanel.deletedColor", DELETED) :
+			resolveColor("DiffPanel.changedColor", CHANGED);
 	}
 
 
@@ -539,7 +606,8 @@ public class DiffPanel extends JPanel {
 					band.closePath();
 					g.setColor(tint(color, i == current ? 130 : 55));
 					g.fill(band);
-					g.setColor(i == current ? color.darker() : color);
+					Color selectedEdge = isDarkLookAndFeel() ? color.brighter() : color.darker();
+					g.setColor(i == current ? selectedEdge : color);
 					g.setStroke(new BasicStroke(i == current ? 2 : 1));
 					g.draw(band);
 					g.drawLine(edge, y1, x, y1);
@@ -761,7 +829,7 @@ public class DiffPanel extends JPanel {
 				if (start >= paintedEnd) {
 					break;
 				}
-				highlight(Math.max(start, paintedStart), Math.min(end, paintedEnd), tint(colorFor(d), 45));
+				highlight(Math.max(start, paintedStart), Math.min(end, paintedEnd), backgroundFor(d));
 				if (isSingleLineReplacement(d)) {
 					highlightReplacement(this, d.getLeftStart(), d.getRightStart());
 				}

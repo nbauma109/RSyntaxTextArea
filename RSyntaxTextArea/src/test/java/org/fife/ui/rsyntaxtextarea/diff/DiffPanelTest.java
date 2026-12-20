@@ -359,6 +359,53 @@ class DiffPanelTest {
 	}
 
 
+	@Test
+	void adaptsThemeToDarkLookAndFeelAndSupportsColorOverrides() throws Exception {
+		compare(() -> panel.setLeftAndRight("a\nb\n", JAVA, "left", "a\nc\nd\n", JAVA, "right"));
+		Object oldPanelBg = UIManager.get("Panel.background");
+		Object oldAdded = UIManager.get("DiffPanel.addedColor");
+		Object oldDeleted = UIManager.get("DiffPanel.deletedColor");
+		Object oldChanged = UIManager.get("DiffPanel.changedColor");
+		Object oldAddedBg = UIManager.get("DiffPanel.addedBackground");
+		Object oldDeletedBg = UIManager.get("DiffPanel.deletedBackground");
+		Object oldChangedBg = UIManager.get("DiffPanel.changedBackground");
+		try {
+			UIManager.put("Panel.background", new Color(0x1e1e1e));
+			UIManager.put("DiffPanel.addedColor", new Color(0x285028));
+			UIManager.put("DiffPanel.deletedColor", new Color(0x502828));
+			UIManager.put("DiffPanel.changedColor", new Color(0x284664));
+			UIManager.put("DiffPanel.addedBackground", new Color(0x285028));
+			UIManager.put("DiffPanel.deletedBackground", new Color(0x502828));
+			UIManager.put("DiffPanel.changedBackground", new Color(0x284664));
+			SwingUtilities.invokeAndWait(() -> {
+				SwingUtilities.updateComponentTreeUI(panel);
+				List<RSyntaxTextArea> areas = layoutPanel();
+				Color bg = areas.get(0).getBackground();
+				assertTrue(bg.getRed() < 128 && bg.getGreen() < 128 && bg.getBlue() < 128,
+					"Expected dark editor background, got " + bg);
+			});
+
+			UIManager.put("Panel.background", Color.WHITE);
+			SwingUtilities.invokeAndWait(() -> {
+				SwingUtilities.updateComponentTreeUI(panel);
+				List<RSyntaxTextArea> areas = layoutPanel();
+				Color bg = areas.get(0).getBackground();
+				assertTrue(bg.getRed() > 128 && bg.getGreen() > 128 && bg.getBlue() > 128,
+					"Expected light editor background, got " + bg);
+			});
+		} finally {
+			UIManager.put("Panel.background", oldPanelBg);
+			UIManager.put("DiffPanel.addedColor", oldAdded);
+			UIManager.put("DiffPanel.deletedColor", oldDeleted);
+			UIManager.put("DiffPanel.changedColor", oldChanged);
+			UIManager.put("DiffPanel.addedBackground", oldAddedBg);
+			UIManager.put("DiffPanel.deletedBackground", oldDeletedBg);
+			UIManager.put("DiffPanel.changedBackground", oldChangedBg);
+			SwingUtilities.invokeAndWait(() -> SwingUtilities.updateComponentTreeUI(panel));
+		}
+	}
+
+
 	private static AbstractButton control(RSyntaxTextArea area, String description) {
 		JPanel bar = searchBar(area);
 		JPanel actions = (JPanel)((BorderLayout)bar.getLayout()).getLayoutComponent(BorderLayout.LINE_END);

@@ -122,6 +122,18 @@ UIManager.put("DiffPanel.nextDifferenceKeyStroke", "F7");
 | Previous difference | `DiffPanel.previousDifferenceKeyStroke` | Unbound |
 | Next difference | `DiffPanel.nextDifferenceKeyStroke` | Unbound |
 
+### Customizing diff colors
+
+By default, `DiffPanel` automatically selects the built-in light or dark
+`RSyntaxTextArea` theme from `Panel.background` luminance and tints diff
+ranges accordingly. To override individual colors, set `Color` values in
+`UIManager` and call `SwingUtilities.updateComponentTreeUI(panel)`:
+
+| Purpose | UIManager keys |
+|---|---|
+| Added / deleted / changed borders & connectors | `DiffPanel.addedColor`, `DiffPanel.deletedColor`, `DiffPanel.changedColor` |
+| Added / deleted / changed line backgrounds | `DiffPanel.addedBackground`, `DiffPanel.deletedBackground`, `DiffPanel.changedBackground` |
+
 # Building
 
 RSyntaxTextArea uses [Gradle](http://gradle.org/) to build.  To compile, run
